@@ -12,7 +12,7 @@ const GAP_X = 96, GAP_Y = 22;
 // In the overview each session is packed as a frame: FRAME_PAD around its
 // boxes and title, SCENE_GAP between frames. Borders run midway between
 // sessions, so boxes keep about FRAME_PAD + SCENE_GAP / 2 from them.
-const FRAME_PAD = 28, SCENE_GAP = 300;
+const FRAME_PAD = 28, SCENE_GAP = 200;
 // Overview cells: the plane goes to whichever session's boxes are nearest,
 // without limit, so only the borders between sessions exist. Borders are
 // traced every CELL_FINE units within CELL_NEAR of the sessions, where they
@@ -109,8 +109,10 @@ function apply(sc, ev, live) {
         ctx: 0, out: 0, calls: 0, log: [], msg: null,
         ext: { l: 0, t: 0, r: 0, b: 0 }, // how far the user dragged each edge out
       });
-      // Subagent types repeat, so lanes are named by task.
-      lane(sc, ev.agent, ev.agent === 'main' ? 'main' : ev.label || ev.name || 'agent');
+      // Subagent types repeat, so lanes are named by task. An event that came
+      // first may have opened the lane without a name.
+      const l = lane(sc, ev.agent, '');
+      l.name ||= ev.agent === 'main' ? 'main' : ev.label || ev.name || 'agent';
       if (live) {
         if (parent) packet(sc, parent, ev.agent, C.ink);
         arrange();
@@ -239,6 +241,11 @@ function arrange() {
     // Parents first, so a new child can follow its parent's real position.
     const order = [sc.agents.get('main')];
     for (let i = 0; i < order.length; i++) order.push(...children(sc, order[i].id));
+    const main = order[0];
+    if (!main.placed) {
+      placeScene(sc, order, ideal, placed);
+      continue;
+    }
     for (const a of order) {
       if (a.placed) continue;
       const [ix, iy] = ideal.get(a);
@@ -257,6 +264,25 @@ function arrange() {
     }
     sc.frame = frameOf(sc);
   }
+}
+
+// placeScene puts a session that has just arrived at its packed position as
+// one block, then moves the whole block down until it keeps SCENE_GAP from
+// every other session, so its boxes stay together.
+function placeScene(sc, order, ideal, placed) {
+  for (const a of order) [a.tx, a.ty] = ideal.get(a);
+  const others = placed.filter(b => b.sc !== sc);
+  for (let n = 0; n < 200; n++) {
+    const b = bounds(order, true), t = titleRect(sc);
+    const r = { x: b.x0, y: Math.min(b.y0, t.y), w: b.x1 - b.x0, h: b.y1 - Math.min(b.y0, t.y) };
+    const hit = others.find(o => overlaps(r, rect(o, o.tx, o.ty), SCENE_GAP));
+    if (!hit) break;
+    const q = rect(hit, hit.tx, hit.ty);
+    const dy = q.y + q.h + SCENE_GAP - r.y;
+    for (const a of order) a.ty += dy;
+  }
+  for (const a of order) { a.placed = true; placed.push(a); }
+  sc.frame = frameOf(sc);
 }
 
 // clearOf moves a down until it keeps its distance from every placed box:
@@ -360,17 +386,8 @@ function update(now, dt) {
     for (const a of sc.agents.values()) {
       a.x += (a.tx - a.x) * ease;
       a.y += (a.ty - a.y) * ease;
-      if (!a.done && a.id !== 'main' && now - a.lastAt > HOLD.stale) { a.done = true; a.doneAt = now; }
     }
-    for (const a of sc.agents.values()) {
-      if (a.done && now - a.doneAt > HOLD.agent + HOLD.agentFade) {
-        removeAgent(a);
-        relayout = true;
-      }
-    }
-    for (const a of sc.agents.values()) {
-      if (a.parent && !sc.agents.has(a.parent)) { a.parent = 'main'; relayout = true; }
-    }
+    if (prune(sc, now)) relayout = true;
     for (const t of sc.tools.values()) {
       if (!t.end && now - t.start > HOLD.stale) { t.end = now; t.stale = true; }
     }
@@ -378,6 +395,22 @@ function update(now, dt) {
   }
   if (relayout) arrange();
   if (cam.auto) fit(ease);
+}
+
+// prune ends subagents that went quiet, drops finished ones whose ghost time
+// is up, and reattaches their orphans to main. It returns whether boxes went
+// away. A replay runs it before its first layout, so subagents long gone
+// never take part.
+function prune(sc, now) {
+  let removed = false;
+  for (const a of sc.agents.values()) {
+    if (!a.done && a.id !== 'main' && now - a.lastAt > HOLD.stale) { a.done = true; a.doneAt = a.lastAt + HOLD.stale; }
+    if (a.done && now - a.doneAt > HOLD.agent + HOLD.agentFade) { removeAgent(a); removed = true; }
+  }
+  for (const a of sc.agents.values()) {
+    if (a.parent && !sc.agents.has(a.parent)) { a.parent = 'main'; removed = true; }
+  }
+  return removed;
 }
 
 // removeAgent drops a finished subagent's box; the caller re-arranges.
@@ -1160,11 +1193,15 @@ stream.addEventListener('replay', e => {
   const sc = newScene(m.session, m.project);
   scenes.set(m.session, sc);
   for (const ev of m.events) apply(sc, ev, false);
+  prune(sc, performance.now());
+  // The packing fits the area the timeline leaves free, so fill the timeline
+  // in and measure before laying out.
+  drawTimeline();
+  resize();
   if (performance.now() - openedAt < 2000) tidy(); else arrange();
   for (const a of sc.agents.values()) { a.x = a.tx; a.y = a.ty; }
   if (statusEl.dataset.state === 'offline') statusEl.dataset.state = 'idle';
   renderHeader();
-  drawTimeline();
 });
 stream.addEventListener('events', e => {
   const m = JSON.parse(e.data);
