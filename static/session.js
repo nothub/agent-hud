@@ -67,6 +67,10 @@ function newScene(id, project) {
     tools: new Map(), // tool use id -> log entry, for tool_end and the detail card
     packets: [],
     lanes: new Map(), // agent id -> { name, blocks: [{ s, e, kind, error }] }
+    // What agents handed each other: { wall, kind, from, to, toolId, text },
+    // kind being task, message, report or result. A wire's history is
+    // picked out of it when shown.
+    xfers: [],
     first: 0, last: 0, // wall-clock times of the first and last event
     frame: null, title: null, // overview frame and its clickable title, in world units
   };
@@ -97,6 +101,11 @@ function apply(sc, ev, live) {
   sc.first = sc.first ? Math.min(sc.first, wall) : wall;
   const a = sc.agents.get(ev.agent);
   if (a) a.lastAt = Math.max(a.lastAt, t);
+  if (ev.text) {
+    const kind = ev.type === 'tool_end' ? 'result'
+      : ev.name === 'SendMessage' ? 'message' : ev.name === 'SubagentHandback' ? 'report' : 'task';
+    sc.xfers.push({ wall, kind, from: ev.agent, to: ev.to || '', toolId: ev.id, text: ev.text });
+  }
 
   switch (ev.type) {
     case 'agent': {
@@ -104,6 +113,7 @@ function apply(sc, ev, live) {
       const p = parent && sc.agents.get(parent);
       sc.agents.set(ev.agent, {
         sc, id: ev.agent, parent, name: ev.agent === 'main' ? 'main' : ev.name || 'agent', label: ev.label || '',
+        toolUseId: ev.id || '', // the parent's Agent call that started it
         model: ev.model || '', x: p ? p.x : 0, y: p ? p.y : 0, tx: 0, ty: 0,
         born: t, bornWall: wall, lastAt: t, done: false, doneAt: 0,
         ctx: 0, out: 0, calls: 0, log: [], msg: null,
@@ -629,7 +639,29 @@ function isActive(a, now) {
 }
 
 function isSelected(sc, id) {
-  return selected !== null && selected.sc === sc && selected.id === id;
+  return selected !== null && !selected.wire && selected.sc === sc && selected.id === id;
+}
+
+// A selected wire is named by its child agent.
+function isWireSelected(c) {
+  return selected !== null && selected.wire && selected.sc === c.sc && selected.id === c.id;
+}
+
+// xfersOf returns what passed along the wire from parent p to child c, oldest
+// first, each marked down (to the child) or up.
+function xfersOf(p, c) {
+  const out = [];
+  for (const x of c.sc.xfers) {
+    let down;
+    if (x.kind === 'task') { if (x.toolId !== c.toolUseId) continue; down = true; }
+    else if (x.kind === 'result') { if (x.toolId !== c.toolUseId) continue; down = false; }
+    else if (x.kind === 'report') { if (x.from !== c.id) continue; down = false; }
+    else if (x.from === p.id && x.to === c.id) down = true;
+    else if (x.from === c.id && x.to === p.id) down = false;
+    else continue;
+    out.push({ ...x, down });
+  }
+  return out.sort((a, b) => a.wall - b.wall);
 }
 
 function drawWires(sc, now) {
@@ -638,9 +670,11 @@ function drawWires(sc, now) {
     const p = c.parent && sc.agents.get(c.parent);
     if (!p) continue;
     const path = wire(p, c);
+    const sel = isWireSelected(c);
     ctx.globalAlpha = alphaOf(c, now);
-    ctx.strokeStyle = !c.done && isActive(c, now) ? C.dim : C.rule;
-    ctx.setLineDash(c.done ? [4, 4] : []);
+    ctx.strokeStyle = sel ? C.ink : !c.done && isActive(c, now) ? C.dim : C.rule;
+    ctx.lineWidth = sel ? 3 : 1.5;
+    ctx.setLineDash(c.done && !sel ? [4, 4] : []);
     ctx.beginPath();
     path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();
@@ -886,15 +920,47 @@ function elapsed(t, perf) {
 
 // ---------------------------------------------------------------- detail card & header
 
+// clock formats a wall-clock time as HH:MM:SS.
+function clock(wall) {
+  return new Date(wall).toTimeString().slice(0, 8);
+}
+
+function renderWireCard() {
+  const c = selected.sc.agents.get(selected.id);
+  const p = c && c.sc.agents.get(c.parent);
+  if (!p) { closeCard(); return; }
+  const items = xfersOf(p, c);
+  const list = items.length
+    ? `<ol class="xfers">${items.map(x => `<li><div class="dim">${x.down ? `▼ ${esc(p.name)} → ${esc(c.name)}` : `▲ ${esc(c.name)} → ${esc(p.name)}`} · ${x.kind} · ${clock(x.wall)}</div><pre>${esc(x.text)}</pre></li>`).join('')}</ol>`
+    : '<p class="dim">Nothing has passed between them yet.</p>';
+  setCard(`<button aria-label="Close">x</button>
+    <h2>${esc(p.name)} ⇄ ${esc(c.name)}</h2>
+    ${c.label ? `<p>${esc(c.label)}</p>` : ''}
+    <div class="scroll">${list}</div>`, true);
+}
+
+// setCard shows html in the card, leaving it alone when nothing changed so a
+// long history keeps its scroll position and text selection.
+function setCard(html, wide) {
+  card.classList.toggle('wide', wide);
+  if (card.dataset.html !== html) {
+    card.innerHTML = html;
+    card.dataset.html = html;
+    card.querySelector('button').onclick = closeCard;
+  }
+  card.hidden = false;
+}
+
 function renderCard() {
   if (!selected) return;
+  if (selected.wire) { renderWireCard(); return; }
   const { sc, id } = selected;
   const a = sc.agents.get(id);
   const t = sc.tools.get(id);
   const where = overview ? `<dt>session</dt><dd>${esc(sc.project)} ${esc(sc.id.slice(0, 8))}</dd>` : '';
   if (a) {
     const state = a.done ? `<span class="dim">gone ${elapsed(a.doneAt, true)} ago</span>` : isActive(a, performance.now()) ? 'working' : 'idle';
-    card.innerHTML = `<button aria-label="Close">x</button>
+    setCard(`<button aria-label="Close">x</button>
       <h2>${esc(a.name)}</h2>
       ${a.label && a.id !== 'main' ? `<p>${esc(a.label)}</p>` : ''}
       <dl>
@@ -906,12 +972,12 @@ function renderCard() {
         <dt>output</dt><dd>${tok(a.out)}</dd>
         <dt>tool calls</dt><dd>${a.calls}</dd>
       </dl>
-      <div class="scroll"><ol>${a.log.slice().reverse().map(r => `<li class="${!r.end ? 'run' : r.error ? 'err' : 'ok'}">${!r.end ? '▸' : r.error ? '✗' : '✓'} ${esc(r.name)} ${esc(r.label)}</li>`).join('')}</ol></div>`;
+      <div class="scroll"><ol>${a.log.slice().reverse().map(r => `<li class="${!r.end ? 'run' : r.error ? 'err' : 'ok'}">${!r.end ? '▸' : r.error ? '✗' : '✓'} ${esc(r.name)} ${esc(r.label)}</li>`).join('')}</ol></div>`, false);
   } else if (t) {
     const owner = sc.agents.get(t.agent);
     const status = !t.end ? '<span class="run">▸ running</span>' : t.error ? '<span class="err">✗ failed</span>' : '<span class="ok">✓ done</span>';
     const ms = (t.end || performance.now()) - t.start;
-    card.innerHTML = `<button aria-label="Close">x</button>
+    setCard(`<button aria-label="Close">x</button>
       <h2>${esc(t.name)}</h2>
       ${t.label ? `<p>${esc(t.label)}</p>` : ''}
       <dl>
@@ -919,13 +985,10 @@ function renderCard() {
         <dt>status</dt><dd>${status}</dd>
         <dt>agent</dt><dd>${esc(owner ? owner.name : '—')}</dd>
         <dt>duration</dt><dd>${(ms / 1000).toFixed(1)}s</dd>
-      </dl>`;
+      </dl>`, false);
   } else {
     closeCard();
-    return;
   }
-  card.hidden = false;
-  card.querySelector('button').onclick = closeCard;
 }
 function closeCard() { selected = null; card.hidden = true; }
 
@@ -1054,7 +1117,8 @@ canvas.addEventListener('pointermove', e => {
     const c = corner(e.clientX, e.clientY);
     const ghost = !c && ghostAt(e.clientX, e.clientY);
     hoverBar = c || ghost ? null : titleBarAt(e.clientX, e.clientY);
-    canvas.style.cursor = c ? CURSOR[`${c.hx},${c.hy}`] : ghost || frameTitleAt(e.clientX, e.clientY) ? 'pointer' : hoverBar ? 'move' : '';
+    const onWire = !c && !ghost && !hoverBar && !boxAt(e.clientX, e.clientY) && wireAt(e.clientX, e.clientY);
+    canvas.style.cursor = c ? CURSOR[`${c.hx},${c.hy}`] : ghost || onWire || frameTitleAt(e.clientX, e.clientY) ? 'pointer' : hoverBar ? 'move' : '';
     return;
   }
   if (drag.resize) {
@@ -1099,8 +1163,45 @@ function frameTitleAt(sx, sy) {
   return null;
 }
 
+// wireAt returns the child agent whose wire runs under a screen point. Wires
+// from one parent share their trunk, so a click there goes to the wire that
+// enters its box nearest the click's height.
+function wireAt(sx, sy) {
+  const p = toWorld(sx, sy);
+  const reach = 6 / cam.z;
+  let best = null, bestD = Infinity;
+  for (const sc of scenes.values()) {
+    for (const c of sc.agents.values()) {
+      const par = c.parent && sc.agents.get(c.parent);
+      if (!par) continue;
+      const path = wire(par, c);
+      for (let i = 1; i < path.length; i++) {
+        const [ax, ay] = path[i - 1], [bx, by] = path[i];
+        // Wire segments are axis-aligned, so the box around each is exact.
+        if (p.x >= Math.min(ax, bx) - reach && p.x <= Math.max(ax, bx) + reach &&
+            p.y >= Math.min(ay, by) - reach && p.y <= Math.max(ay, by) + reach) {
+          const d = Math.abs(p.y - path[path.length - 1][1]);
+          if (d < bestD) { best = c; bestD = d; }
+          break;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// boxAt reports whether a screen point falls on an agent box.
+function boxAt(sx, sy) {
+  const p = toWorld(sx, sy);
+  for (const a of allAgents()) {
+    const r = rect(a);
+    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y - LINE / 2 && p.y <= r.y + r.h) return true;
+  }
+  return false;
+}
+
 // pick opens the session under a frame title, or selects the tool row or
-// agent box under a screen point.
+// agent box under a screen point, or else the wire there.
 function pick(sx, sy) {
   const sc = frameTitleAt(sx, sy);
   if (sc) {
@@ -1113,6 +1214,12 @@ function pick(sx, sy) {
     if (p.x < r.x || p.x > r.x + r.w || p.y < r.y - LINE / 2 || p.y > r.y + r.h) continue;
     const i = Math.floor((p.y - a.rowsTop) / LINE);
     selected = { sc: a.sc, id: a.rowIDs && i >= 0 && i < a.rowIDs.length ? a.rowIDs[i] : a.id };
+    renderCard();
+    return;
+  }
+  const c = wireAt(sx, sy);
+  if (c) {
+    selected = { sc: c.sc, id: c.id, wire: true };
     renderCard();
     return;
   }

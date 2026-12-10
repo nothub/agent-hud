@@ -3,6 +3,7 @@ package live
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -41,7 +42,7 @@ func TestPoll(t *testing.T) {
 		{Type: "usage", Agent: "main", Model: "claude-opus-5-5", Context: 111, Output: 5},
 		{Type: "thinking", Agent: "main"},
 		{Type: "tool_start", Agent: "main", ID: "toolu_1", Name: "Read", Label: "main.go"},
-		{Type: "tool_start", Agent: "main", ID: "toolu_2", Name: "Agent", Label: "review"},
+		{Type: "tool_start", Agent: "main", ID: "toolu_2", Name: "Agent", Label: "review", Text: "x"},
 		{Type: "tool_end", Agent: "main", ID: "toolu_1", Error: true},
 		{Type: "agent", Agent: "a1", Parent: "main", ID: "toolu_2", Name: "code-reviewer", Label: "review"},
 		{Type: "usage", Agent: "a1", Model: "claude-sonnet-5-5", Context: 2, Output: 3},
@@ -57,6 +58,43 @@ func TestPoll(t *testing.T) {
 	evs, err = s.Poll()
 	must(t, err)
 	check(t, evs, []Event{{Type: "agent_done", Agent: "a1"}})
+}
+
+func TestTransfers(t *testing.T) {
+	root := t.TempDir()
+	proj := filepath.Join(root, "-w-p")
+	sub := filepath.Join(proj, sid, "subagents")
+	must(t, os.MkdirAll(sub, 0o700))
+	main := `{"type":"assistant","timestamp":"2026-12-01T10:00:01Z","cwd":"/w/p","message":{"model":"m","id":"msg_1","content":[{"type":"tool_use","id":"toolu_fg","name":"Agent","input":{"description":"d","prompt":"do the thing"}},{"type":"tool_use","id":"toolu_bg","name":"Agent","input":{"description":"d2","prompt":"in the background"}}]}}
+{"type":"assistant","timestamp":"2026-12-01T10:00:02Z","cwd":"/w/p","message":{"model":"m","id":"msg_2","content":[{"type":"tool_use","id":"toolu_sm","name":"SendMessage","input":{"to":"a1","summary":"s","message":"one more thing"}}]}}
+{"type":"user","timestamp":"2026-12-01T10:00:03Z","cwd":"/w/p","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bg","content":[{"type":"text","text":"Async agent launched successfully."}]}]}}
+{"type":"user","timestamp":"2026-12-01T10:00:09Z","cwd":"/w/p","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_fg","content":[{"type":"text","text":"done:\nall good"}]}]}}
+`
+	child := `{"type":"assistant","timestamp":"2026-12-01T10:00:08Z","cwd":"/w/p","message":{"model":"m","id":"msg_c","content":[{"type":"tool_use","id":"toolu_hb","name":"SubagentHandback","input":{"message":"my report"}}]}}
+`
+	must(t, os.WriteFile(filepath.Join(proj, sid+".jsonl"), []byte(main), 0o600))
+	must(t, os.WriteFile(filepath.Join(sub, "agent-a1.jsonl"), []byte(child), 0o600))
+	must(t, os.WriteFile(filepath.Join(sub, "agent-a1.meta.json"), []byte(`{"agentType":"t","toolUseId":"toolu_bg"}`), 0o600))
+	s, err := Open(root, sid)
+	must(t, err)
+	evs, err := s.Poll()
+	must(t, err)
+	var got []string
+	for _, e := range evs {
+		if e.Text != "" {
+			got = append(got, e.Agent+" "+e.Type+" "+e.ID+" "+e.To+": "+e.Text)
+		}
+	}
+	want := []string{
+		"main tool_start toolu_fg : do the thing",
+		"main tool_start toolu_bg : in the background",
+		"main tool_start toolu_sm a1: one more thing",
+		"a1 tool_start toolu_hb : my report",
+		"main tool_end toolu_fg : done:\nall good",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("transfers:\n got %q\nwant %q", got, want)
+	}
 }
 
 func TestAgentEventComesFirst(t *testing.T) {

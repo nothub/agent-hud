@@ -34,7 +34,15 @@ type Event struct {
 	Model   string    `json:"model,omitempty"`
 	Context int64     `json:"context,omitempty"` // tokens the response read as context
 	Output  int64     `json:"output,omitempty"`
+	// Text is what an agent hands another: a subagent's task (Agent call), a
+	// message (SendMessage, with To naming the receiver), a report
+	// (SubagentHandback), or a foreground subagent's result (tool_end).
+	Text string `json:"text,omitempty"`
+	To   string `json:"to,omitempty"`
 }
+
+// maxText caps Event.Text; a task or report can run to pages.
+const maxText = 20000
 
 var (
 	typeAssistant = []byte(`"type":"assistant"`)
@@ -51,6 +59,7 @@ type Session struct {
 	tails   map[string]*tail
 	agents  map[string]*agent
 	seen    map[string]bool // message IDs, repeated once per content block
+	spawns  map[string]bool // tool use IDs of Agent calls, whose results are subagent answers
 	started bool            // main agent event sent
 }
 
@@ -86,6 +95,7 @@ func Open(root, id string) (*Session, error) {
 		tails:   map[string]*tail{main: {agent: MainAgent}},
 		agents:  map[string]*agent{},
 		seen:    map[string]bool{},
+		spawns:  map[string]bool{},
 	}, nil
 }
 
@@ -236,6 +246,7 @@ type block struct {
 	Input     json.RawMessage `json:"input"`
 	ToolUseID string          `json:"tool_use_id"`
 	IsError   bool            `json:"is_error"`
+	Content   json.RawMessage `json:"content"`
 }
 
 func (s *Session) parse(agent string, b []byte) []Event {
@@ -278,6 +289,7 @@ func (s *Session) parse(agent string, b []byte) []Event {
 			switch bl.Type {
 			case "tool_use":
 				e.Type, e.ID, e.Name, e.Label = "tool_start", bl.ID, bl.Name, summarize(bl.Input)
+				e.Text, e.To = s.transfer(bl)
 			case "text":
 				if strings.TrimSpace(bl.Text) == "" {
 					continue
@@ -298,6 +310,13 @@ func (s *Session) parse(agent string, b []byte) []Event {
 		switch {
 		case bl.Type == "tool_result":
 			e.Type, e.ID, e.Error = "tool_end", bl.ToolUseID, bl.IsError
+			if s.spawns[bl.ToolUseID] {
+				// A background subagent's result only says it was launched;
+				// its report arrives through SubagentHandback instead.
+				if text := blockText(bl.Content); !strings.HasPrefix(text, "Async agent launched") {
+					e.Text = clipText(text)
+				}
+			}
 		case bl.Type == "text" && agent == MainAgent && !l.IsMeta && isTyped(bl.Text):
 			e.Type, e.Label = "prompt", short(bl.Text, 200)
 		default:
@@ -306,6 +325,56 @@ func (s *Session) parse(agent string, b []byte) []Event {
 		out = append(out, e)
 	}
 	return out
+}
+
+// transfer returns the text a tool call hands to another agent, and the
+// receiver when the call names one.
+func (s *Session) transfer(bl block) (text, to string) {
+	var in struct {
+		Prompt  string `json:"prompt"`
+		Message string `json:"message"`
+		To      string `json:"to"`
+	}
+	if json.Unmarshal(bl.Input, &in) != nil {
+		return "", ""
+	}
+	switch bl.Name {
+	case "Agent", "Task":
+		s.spawns[bl.ID] = true
+		return clipText(in.Prompt), ""
+	case "SendMessage":
+		return clipText(in.Message), in.To
+	case "SubagentHandback":
+		return clipText(in.Message), ""
+	}
+	return "", ""
+}
+
+// blockText returns a tool result's text, given as a string or as blocks.
+func blockText(content json.RawMessage) string {
+	var s string
+	if json.Unmarshal(content, &s) == nil {
+		return s
+	}
+	var bs []block
+	if json.Unmarshal(content, &bs) != nil {
+		return ""
+	}
+	var parts []string
+	for _, b := range bs {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// clipText caps s at maxText runes, keeping its line breaks.
+func clipText(s string) string {
+	if r := []rune(s); len(r) > maxText {
+		return string(r[:maxText-1]) + "…"
+	}
+	return s
 }
 
 func isTyped(text string) bool {
