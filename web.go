@@ -1,20 +1,30 @@
 package main
 
 import (
+	"cmp"
 	"embed"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"ccstats/internal/ingest"
+	"ccstats/internal/live"
 	"ccstats/internal/report"
 )
 
-//go:embed page.html
+//go:embed page.html session.html
 var pageFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
 
 var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 	"tok": tok,
@@ -33,7 +43,7 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 		}
 		return fmt.Sprintf("%.0f%%", 100*float64(part)/float64(whole))
 	},
-}).ParseFS(pageFS, "page.html"))
+}).ParseFS(pageFS, "*.html"))
 
 var ranges = []struct{ Key, Label string }{
 	{"1d", "today"}, {"7d", "7 days"}, {"30d", "30 days"}, {"90d", "90 days"}, {"all", "all time"},
@@ -47,8 +57,68 @@ type pageData struct {
 	Now            time.Time
 }
 
-func newHandler(store *ingest.Store) http.Handler {
+type sessionData struct {
+	ID, Project string
+	Stream      string // URL of the event stream the page follows
+	Overview    bool   // the page shows every running session
+	Live        []report.LiveRow
+}
+
+func newHandler(store *ingest.Store, source string) http.Handler {
 	mux := http.NewServeMux()
+	static, _ := fs.Sub(staticFS, "static")
+	files := http.StripPrefix("/static/", http.FileServerFS(static))
+	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		// Embedded files carry no modification time, so browsers guess how
+		// long to cache them and keep stale scripts after an upgrade.
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	})
+
+	renderSession := func(w http.ResponseWriter, d sessionData) {
+		d.Live = liveRows(store, time.Now())
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := page.ExecuteTemplate(w, "session.html", d); err != nil {
+			slog.Error("rendering session page", "err", err)
+		}
+	}
+
+	mux.HandleFunc("GET /live", func(w http.ResponseWriter, r *http.Request) {
+		renderSession(w, sessionData{Project: "all sessions", Stream: "/live/events", Overview: true})
+	})
+
+	mux.HandleFunc("GET /live/events", func(w http.ResponseWriter, r *http.Request) {
+		streamSessions(w, r, source, func() []target {
+			var ts []target
+			for _, l := range liveRows(store, time.Now()) {
+				ts = append(ts, target{l.Session, l.Project})
+			}
+			slices.SortFunc(ts, func(a, b target) int { return cmp.Or(cmp.Compare(a.project, b.project), cmp.Compare(a.id, b.id)) })
+			return ts
+		})
+	})
+
+	mux.HandleFunc("GET /session/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		renderSession(w, sessionData{ID: id, Project: projectOf(store.Records(), id), Stream: "/session/" + url.PathEscape(id) + "/events"})
+	})
+
+	mux.HandleFunc("GET /session/{id}/events", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		_, err := live.Open(source, id)
+		if errors.Is(err, live.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			slog.Error("opening session", "err", err)
+			http.Error(w, "cannot open session", http.StatusInternalServerError)
+			return
+		}
+		project := projectOf(store.Records(), id)
+		streamSessions(w, r, source, func() []target { return []target{{id, project}} })
+	})
+
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
 		rng := r.URL.Query().Get("range")
@@ -61,11 +131,132 @@ func newHandler(store *ingest.Store) http.Handler {
 		rep := report.Build(store.Records(), report.Filter{Since: since, Project: project}, now)
 		d := pageData{Report: rep, Range: rng, Project: project, Ranges: ranges, Chart: newChart(rep.Days), Now: now}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := page.Execute(w, d); err != nil {
+		if err := page.ExecuteTemplate(w, "page.html", d); err != nil {
 			slog.Error("rendering page", "err", err)
 		}
 	})
 	return mux
+}
+
+func liveRows(store *ingest.Store, now time.Time) []report.LiveRow {
+	return report.Build(store.Records(), report.Filter{Since: now}, now).Live
+}
+
+// projectOf names the project of session id, or falls back to its short ID
+// when the store has not seen the session yet.
+func projectOf(recs []ingest.Record, id string) string {
+	for _, r := range recs {
+		if r.Session == id && r.AgentID == "" {
+			return r.Project
+		}
+	}
+	return "session " + id[:min(8, len(id))]
+}
+
+// target is a session a stream follows.
+type target struct{ id, project string }
+
+// liveMsg is one stream message about one session.
+type liveMsg struct {
+	Session string       `json:"session"`
+	Project string       `json:"project,omitempty"`
+	Events  []live.Event `json:"events"`
+}
+
+// streamSessions follows the sessions want returns, asking again every few
+// seconds. A session's history goes out as one "replay" message when it is
+// first seen, new events as "events" messages, and a "gone" message when
+// want stops returning it.
+func streamSessions(w http.ResponseWriter, r *http.Request, source string, want func() []target) {
+	rc := http.NewResponseController(w)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	send := func(name string, m liveMsg) error {
+		if m.Events == nil {
+			m.Events = []live.Event{}
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+
+	open := map[string]*live.Session{}
+	follow := func() error {
+		keep := map[string]bool{}
+		for _, t := range want() {
+			keep[t.id] = true
+			if open[t.id] != nil {
+				continue
+			}
+			s, err := live.Open(source, t.id)
+			if err != nil {
+				continue // not written yet, or pruned
+			}
+			evs, err := s.Poll()
+			if err != nil {
+				slog.Error("reading session", "session", t.id, "err", err)
+				continue
+			}
+			open[t.id] = s
+			if err := send("replay", liveMsg{Session: t.id, Project: t.project, Events: evs}); err != nil {
+				return err
+			}
+		}
+		for id := range open {
+			if !keep[id] {
+				delete(open, id)
+				if err := send("gone", liveMsg{Session: id}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+
+	if follow() != nil {
+		return
+	}
+	poll := time.NewTicker(500 * time.Millisecond)
+	defer poll.Stop()
+	refollow := time.NewTicker(5 * time.Second)
+	defer refollow.Stop()
+	// Comments keep proxies and the browser from timing out a quiet stream.
+	ping := time.NewTicker(15 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ping.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
+				return
+			}
+		case <-refollow.C:
+			if follow() != nil {
+				return
+			}
+		case <-poll.C:
+			for id, s := range open {
+				evs, err := s.Poll()
+				if err != nil {
+					slog.Error("reading session", "session", id, "err", err)
+					delete(open, id)
+					if send("gone", liveMsg{Session: id}) != nil {
+						return
+					}
+					continue
+				}
+				if len(evs) > 0 && send("events", liveMsg{Session: id, Events: evs}) != nil {
+					return
+				}
+			}
+		}
+	}
 }
 
 // sinceFor returns the start of the range: whole local days, today included.
@@ -156,10 +347,10 @@ func newChart(days []report.Day) chart {
 				sh = max(sh-2, 0.5) // 2px surface gap between the segments
 			}
 			if d.Main > 0 {
-				b.Main = barPath(b.X, base-mh, b.W, mh, d.Sub == 0)
+				b.Main = barPath(b.X, base-mh, b.W, mh)
 			}
 			if d.Sub > 0 {
-				b.Sub = barPath(b.X, base-mh-(plotH*float64(d.Sub)/float64(peak)), b.W, sh, true)
+				b.Sub = barPath(b.X, base-mh-(plotH*float64(d.Sub)/float64(peak)), b.W, sh)
 			}
 		}
 		c.Bars = append(c.Bars, b)
@@ -167,12 +358,7 @@ func newChart(days []report.Day) chart {
 	return c
 }
 
-// barPath draws a rect, rounding the top corners when round is set.
-func barPath(x, y, w, h float64, round bool) string {
-	r := 0.0
-	if round {
-		r = min(4, w/2, h)
-	}
-	return fmt.Sprintf("M%.1f %.1fv%.1fq0 %.1f %.1f %.1fh%.1fq%.1f 0 %.1f %.1fv%.1fz",
-		x, y+h, -(h - r), -r, r, -r, w-2*r, r, r, r, h-r)
+// barPath draws a square-cornered bar segment.
+func barPath(x, y, w, h float64) string {
+	return fmt.Sprintf("M%.1f %.1fh%.1fv%.1fh%.1fz", x, y, w, h, -w)
 }

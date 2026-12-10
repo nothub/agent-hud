@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -81,7 +82,13 @@ func serve(args []string) error {
 		close(scanDone)
 	}()
 
-	srv := &http.Server{Addr: *addr, Handler: newHandler(store), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           newHandler(store, *source),
+		ReadHeaderTimeout: 10 * time.Second,
+		// Event streams only end when their request context does.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

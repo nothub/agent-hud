@@ -1,0 +1,86 @@
+:root {
+  color-scheme: dark;
+  --bg: #0c0a06;
+  --rule: #3a2d12;
+  --ink: #ffb000;
+  --ink-2: #b8862b;
+  --ok: #33ff66;
+  --err: #ff5f56;
+  --cyan: #5fd7ff;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--bg);
+  font: 14px/1.45 var(--mono);
+}
+
+/* CRT scanlines over everything; they never take input. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.12) 2px 3px);
+}
+
+a { color: var(--ink); text-decoration: underline dotted var(--ink-2); text-underline-offset: 3px; }
+a:hover { color: var(--bg); background: var(--ink); text-decoration: none; }
+
+h1, h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+h2 small { color: var(--ink-2); font-weight: 400; }
+
+/* A terminal box: a single rule with its title set into the top border. */
+.box {
+  position: relative;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+}
+.box > h2 {
+  position: absolute;
+  top: -0.75em;
+  left: 1.5ch;
+  padding: 0 1ch;
+  background: var(--bg);
+  font-size: .85rem;
+  line-height: 1.5;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.45);
+}
+.box > h2::before { content: "[ "; color: var(--ink-2); }
+.box > h2::after { content: " ]"; color: var(--ink-2); }
+.box::before, .box::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  pointer-events: none;
+}
+.box::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.box::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+
+select, button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: .2rem .6ch;
+}
+select:hover, button:hover { border-color: var(--ink-2); }
+select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* A blinking block cursor marks live things. */
+.live-dot {
+  display: inline-block;
+  width: 0.6ch;
+  height: 1em;
+  vertical-align: -0.15em;
+  background: var(--ink);
+  animation: blink 1.06s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }

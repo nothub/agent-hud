@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{{.Project}} · ccstats live</title>
+<link rel="stylesheet" href="/static/theme.css">
+<style>
+html, body { height: 100%; overflow: hidden; }
+#graph { position: fixed; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+#graph.dragging { cursor: grabbing; }
+.bar { position: fixed; top: .75rem; left: .75rem; right: .75rem; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; padding: .45rem .8rem; z-index: 2; }
+.bar h1 { white-space: nowrap; }
+.bar h1 .prompt { color: var(--ink-2); }
+nav { display: flex; flex-wrap: wrap; gap: .2rem .6rem; flex: 1; font-size: .8rem; }
+nav a { color: var(--ink-2); white-space: nowrap; }
+nav a::before { content: "["; } nav a::after { content: "]"; }
+nav a[aria-current] { color: var(--bg); background: var(--ink); }
+nav a[aria-current]::before, nav a[aria-current]::after { content: " "; }
+.stats { font-size: .8rem; color: var(--ink-2); white-space: pre; }
+button.inline { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+button.inline:hover { text-decoration: underline dotted; }
+button.inline[aria-pressed="true"] { color: var(--ink-2); }
+.status { display: flex; align-items: center; gap: .4rem; font-size: .8rem; }
+.status span:last-child { padding: 0 .4ch; }
+.status[data-state="live"] span:last-child { color: var(--bg); background: var(--ink); }
+.status[data-state="idle"] { color: var(--ink-2); }
+.status[data-state="offline"] { color: var(--err); }
+.status:not([data-state="live"]) .live-dot { visibility: hidden; }
+#card { position: fixed; top: 4.6rem; right: .75rem; width: min(26rem, calc(100% - 1.5rem)); padding: 1rem 1rem .8rem; z-index: 2; font-size: .8rem; }
+#card .scroll { max-height: calc(100vh - 18rem); overflow: auto; }
+#card p { margin: .2rem 0 .6rem; color: var(--ink-2); overflow-wrap: anywhere; }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: .1rem 1rem; margin: 0 0 .6rem; }
+#card dt { color: var(--ink-2); }
+#card dd { margin: 0; text-align: right; }
+#card ol { margin: 0; padding: 0; list-style: none; }
+#card li { padding: .1rem 0; border-top: 1px dashed var(--rule); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#card button { position: absolute; top: .4rem; right: .5rem; padding: 0 .5ch; }
+.ok { color: var(--ok); } .err { color: var(--err); } .run { color: var(--ink); } .cyan { color: var(--cyan); } .dim { color: var(--ink-2); }
+.tool { color: var(--ink-2); }
+#timeline-wrap { position: fixed; left: .75rem; right: .75rem; bottom: .75rem; padding: 1rem .8rem .5rem; z-index: 2; }
+#timeline { margin: 0; font: 12px/1.35 var(--mono); white-space: pre; overflow: hidden; }
+.hint { position: fixed; left: 1rem; z-index: 1; font-size: .72rem; color: var(--ink-2); }
+</style>
+</head>
+<body data-stream="{{.Stream}}"{{if .Overview}} data-overview{{end}}>
+<canvas id="graph" aria-label="Live graph of the session's agents and tool calls"></canvas>
+
+<div class="bar box">
+  <h1><a href="/">ccstats</a><span class="prompt">:~$ watch</span> {{if .Overview}}--all{{else}}{{.Project}}{{end}}</h1>
+  <nav aria-label="Running sessions">
+    <a href="/live"{{if .Overview}} aria-current="page"{{end}}>all</a>
+    {{range .Live}}<a href="/session/{{.Session}}"{{if eq .Session $.ID}} aria-current="page"{{end}}>{{.Project}} {{short .Session}}</a>{{end}}
+  </nav>
+  <div class="stats"><button id="tidy" class="inline" aria-pressed="false" title="Lays all boxes out afresh when it reaches 0. Click to pause or resume.">tidy 10</button> │ <span id="stats"></span></div>
+  <div class="status" id="status" data-state="offline"><span class="live-dot"></span><span>CONNECTING</span></div>
+</div>
+
+<div id="card" class="box" hidden></div>
+
+<section id="timeline-wrap" class="box">
+  <h2>timeline <small id="timeline-span">last 5 min</small></h2>
+  <pre id="timeline" aria-label="Activity per agent over time"></pre>
+</section>
+<div class="hint" id="hint">drag: pan · drag a title bar: move · drag a corner: resize · wheel: zoom · double-click: fit · click a box or row: details{{if .Overview}} · click a frame title: open that session{{end}} · █ running ▓ done ╳ failed » message $ prompt</div>
+
+<script src="/static/session.js"></script>
+</body>
+</html>

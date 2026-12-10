@@ -4,6 +4,10 @@ A local dashboard of Claude Code usage: tokens, active time, sessions and
 subagent runs per project, and which skills, subagent types, slash commands,
 tools, models and effort levels were used.
 
+Each running session also has a live view at `/session/<id>`: an animated
+graph of the main agent, its subagents and their tool calls, with a timeline
+of the last minutes. Open it from "Running now" on the dashboard.
+
 ccstats tails the transcripts in `~/.claude/projects` every 10 seconds and
 copies compact usage records into `~/.local/share/ccstats/records.jsonl`.
 Claude Code deletes old transcripts, so this store is the long-term history.
@@ -18,6 +22,10 @@ systemctl --user enable --now ccstats
 ```
 
 Open <http://127.0.0.1:7878>. Logs: `journalctl --user -u ccstats`.
+
+The live view tails the session's transcript and subagent transcripts every
+500 ms and streams the events over server-sent events. It needs no Claude Code
+hooks or settings changes.
 
 ## What the numbers mean
 

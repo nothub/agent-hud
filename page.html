@@ -4,52 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="60">
+<meta name="color-scheme" content="dark">
 <title>ccstats</title>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
-:root {
-  color-scheme: light dark;
-  --surface: #ffffff; --plane: #f9f9f9; --ink: #191919; --ink-2: #666666;
-  --rule: #e4e4e4; --series-1: #257de0; --series-2: #f47230;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #191919; --plane: #0b0b0b; --ink: #efefef; --ink-2: #9c9c9c;
-    --rule: #2e2e2e; --series-1: #338ced; --series-2: #e76624;
-  }
-}
-body { margin: 0 auto; max-width: 72rem; padding: 1rem; background: var(--plane); color: var(--ink); font-family: system-ui, sans-serif; line-height: 1.4; }
-header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: baseline; justify-content: space-between; }
-h1 { margin: 0; font-size: 1.4rem; }
-h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+:root { --series-1: #ffb000; --series-2: #5fd7ff; }
+body { margin: 0 auto; max-width: 78rem; padding: 1.25rem 1rem 3rem; }
+header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+h1 .prompt { color: var(--ink-2); font-weight: 400; }
 form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-section { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem; margin-top: 1rem; overflow-x: auto; }
-dl { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 0; }
-dt { color: var(--ink-2); font-size: .85rem; }
-dd { margin: 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
-dd small { font-size: .8rem; color: var(--ink-2); display: block; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .9rem; }
-th, td { padding: .3rem .6rem; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+form select { max-width: 18rem; }
+section { margin-top: 1.6rem; padding: 1.2rem 1.1rem .9rem; }
+.scroll { overflow-x: auto; }
+dl { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 0; }
+dt { color: var(--ink-2); font-size: .78rem; }
+dt::after { content: ":"; }
+dd { margin: .1rem 0 0; font-size: 1.6rem; font-weight: 700; line-height: 1.2; text-shadow: 0 0 8px rgba(255, 176, 0, .45); }
+dd small { font-size: .74rem; font-weight: 400; color: var(--ink-2); text-shadow: none; display: block; margin-top: .15rem; }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+th, td { padding: .25rem .8ch; border-bottom: 1px dashed var(--rule); text-align: right; white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
 td:first-child { white-space: normal; }
-th { color: var(--ink-2); font-weight: 600; }
+th { color: var(--ink-2); font-weight: 400; border-bottom-style: solid; }
+tr:hover td { background: #1a1408; }
 td small { color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 1rem; }
-.grid section { margin-top: 1rem; }
-.legend { display: flex; gap: 1rem; color: var(--ink-2); font-size: .85rem; margin-bottom: .25rem; }
-.legend span::before { content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; background: var(--c); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr)); gap: 0 1rem; }
+.legend { display: flex; gap: 2ch; color: var(--ink-2); font-size: .8rem; margin-bottom: .4rem; }
+.legend span::before { content: ""; display: inline-block; width: 1ch; height: 1ch; margin-right: 1ch; background: var(--c); }
 svg { display: block; width: 100%; height: auto; }
-svg text { fill: var(--ink-2); font-size: 11px; }
-svg .grid-line { stroke: var(--rule); }
+svg text { fill: var(--ink-2); font: 9px var(--mono); }
+svg .grid-line { stroke: var(--rule); stroke-dasharray: 2 3; }
 svg .main { fill: var(--series-1); }
 svg .sub { fill: var(--series-2); }
 svg .hit { fill: transparent; }
-svg g:hover .hit { fill: var(--ink); fill-opacity: .06; }
+svg g:hover .hit { fill: var(--ink); fill-opacity: .08; }
+details { margin-top: .6rem; color: var(--ink-2); }
 p.empty { color: var(--ink-2); margin: 0; }
+.watch { display: inline-flex; align-items: center; gap: 1ch; }
 </style>
 </head>
 <body>
 <header>
-  <h1>ccstats</h1>
+  <h1>ccstats<span class="prompt">:~$ stats</span></h1>
   <form method="get">
     <select name="range" onchange="this.form.submit()" aria-label="Time range">
       {{range .Ranges}}<option value="{{.Key}}"{{if eq .Key $.Range}} selected{{end}}>{{.Label}}</option>{{end}}
@@ -62,7 +58,7 @@ p.empty { color: var(--ink-2); margin: 0; }
   </form>
 </header>
 
-<section>
+<section class="box">
   <dl>
     <div><dt>Tokens</dt><dd>{{tok .Usage.Total}}<small>{{tok .Usage.Input}} in · {{tok .Usage.CacheRead}} cache read · {{tok .Usage.Output}} out</small></dd></div>
     <div><dt>Active time</dt><dd>{{dur .Active}}<small>main threads, gaps &gt; 5m excluded</small></dd></div>
@@ -72,17 +68,17 @@ p.empty { color: var(--ink-2); margin: 0; }
   </dl>
 </section>
 
-<section>
-  <h2>Running now <small>(activity in the last 10 minutes)</small></h2>
+<section class="box">
+  <h2>Running now <small>activity in the last 10 minutes · open one to watch it live, or <a href="/live">watch all</a></small></h2>
   {{if .Live}}
-  <table>
+  <div class="scroll"><table>
     <tr><th>Project</th><th>Session</th><th>Last activity</th><th>Active subagents</th></tr>
-    {{range .Live}}<tr><td>{{.Project}}</td><td><small>{{short .Session}}</small></td><td>{{ago .Last}}</td><td>{{.Subagents}}</td></tr>{{end}}
-  </table>
+    {{range .Live}}<tr><td><a class="watch" href="/session/{{.Session}}"><span class="live-dot"></span>{{.Project}}</a></td><td>{{short .Session}}</td><td>{{ago .Last}}</td><td>{{.Subagents}}</td></tr>{{end}}
+  </table></div>
   {{else}}<p class="empty">No session is active.</p>{{end}}
 </section>
 
-<section>
+<section class="box">
   <h2>Tokens per day</h2>
   {{if .Days}}
   <div class="legend"><span style="--c: var(--series-1)">main sessions</span><span style="--c: var(--series-2)">subagents</span></div>
@@ -95,67 +91,67 @@ p.empty { color: var(--ink-2); margin: 0; }
     </g>{{end}}
   </svg>
   <details><summary>Table</summary>
-    <table>
+    <div class="scroll"><table>
       <tr><th>Day</th><th>Main</th><th>Subagents</th><th>Total</th></tr>
       {{range .Days}}<tr><td>{{.Date.Format "Mon 2 Jan 2006"}}</td><td>{{tok .Main}}</td><td>{{tok .Sub}}</td><td>{{tok .Total}}</td></tr>{{end}}
-    </table>
+    </table></div>
   </details>
   {{else}}<p class="empty">No usage in this range.</p>{{end}}
 </section>
 
-<section>
+<section class="box">
   <h2>Projects</h2>
-  <table>
+  <div class="scroll"><table>
     <tr><th>Project</th><th>Active</th><th>Sessions</th><th>Subagent runs</th><th>Prompts</th><th>Input</th><th>Cache read</th><th>Output</th><th>Total</th><th>Subagent share</th></tr>
     {{range .Projects}}<tr><td><a href="?range={{$.Range}}&amp;project={{.Name}}">{{.Name}}</a></td><td>{{dur .Active}}</td><td>{{.Sessions}}</td><td>{{.Subagents}}</td><td>{{.Prompts}}</td><td>{{tok .Usage.Input}}</td><td>{{tok .Usage.CacheRead}}</td><td>{{tok .Usage.Output}}</td><td>{{tok .Usage.Total}}</td><td>{{pct .SubUsage.Total .Usage.Total}}</td></tr>{{end}}
-  </table>
+  </table></div>
 </section>
 
 <div class="grid">
-<section>
+<section class="box">
   <h2>Skills</h2>
   {{if .Skills}}
-  <table>
+  <div class="scroll"><table>
     <tr><th>Skill <small>· used most in</small></th><th>Calls</th><th>Tokens under it</th><th>Output</th></tr>
     {{range .Skills}}<tr><td>{{.Name}}<br><small>{{join .Projects ", "}}</small></td><td>{{.Calls}}</td><td>{{tok .Usage.Total}}</td><td>{{tok .Usage.Output}}</td></tr>{{end}}
-  </table>
+  </table></div>
   {{else}}<p class="empty">No skills used.</p>{{end}}
 </section>
 
-<section>
+<section class="box">
   <h2>Subagent types</h2>
   {{if .Agents}}
-  <table>
+  <div class="scroll"><table>
     <tr><th>Type <small>· used most in</small></th><th>Spawns</th><th>Tokens</th><th>Output</th></tr>
     {{range .Agents}}<tr><td>{{.Name}}<br><small>{{join .Projects ", "}}</small></td><td>{{.Calls}}</td><td>{{tok .Usage.Total}}</td><td>{{tok .Usage.Output}}</td></tr>{{end}}
-  </table>
+  </table></div>
   {{else}}<p class="empty">No subagents used.</p>{{end}}
 </section>
 
-<section>
+<section class="box">
   <h2>Models and effort</h2>
-  <table>
+  <div class="scroll"><table>
     <tr><th>Model</th><th>Effort</th><th>Responses</th><th>Tokens</th><th>Output</th></tr>
     {{range .Models}}<tr><td>{{.Model}}</td><td>{{or .Effort "–"}}</td><td>{{.Messages}}</td><td>{{tok .Usage.Total}}</td><td>{{tok .Usage.Output}}</td></tr>{{end}}
-  </table>
+  </table></div>
 </section>
 
-<section>
+<section class="box">
   <h2>Slash commands</h2>
   {{if .Commands}}
-  <table>
+  <div class="scroll"><table>
     <tr><th>Command</th><th>Count</th></tr>
     {{range .Commands}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>{{end}}
-  </table>
+  </table></div>
   {{else}}<p class="empty">No slash commands typed.</p>{{end}}
 </section>
 
-<section>
+<section class="box">
   <h2>Tools</h2>
-  <table>
+  <div class="scroll"><table>
     <tr><th>Tool</th><th>Calls</th></tr>
     {{range .Tools}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>{{end}}
-  </table>
+  </table></div>
 </section>
 </div>
 </body>
