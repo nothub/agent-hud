@@ -1,0 +1,9 @@
+[Unit]
+Description=Claude Code usage dashboard
+
+[Service]
+ExecStart=%h/.local/bin/ccstats serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

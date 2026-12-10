@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>ccstats</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --plane: #f9f9f9; --ink: #191919; --ink-2: #666666;
+  --rule: #e4e4e4; --series-1: #257de0; --series-2: #f47230;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #191919; --plane: #0b0b0b; --ink: #efefef; --ink-2: #9c9c9c;
+    --rule: #2e2e2e; --series-1: #338ced; --series-2: #e76624;
+  }
+}
+body { margin: 0 auto; max-width: 72rem; padding: 1rem; background: var(--plane); color: var(--ink); font-family: system-ui, sans-serif; line-height: 1.4; }
+header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: baseline; justify-content: space-between; }
+h1 { margin: 0; font-size: 1.4rem; }
+h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+section { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem; margin-top: 1rem; overflow-x: auto; }
+dl { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 0; }
+dt { color: var(--ink-2); font-size: .85rem; }
+dd { margin: 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+dd small { font-size: .8rem; color: var(--ink-2); display: block; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .9rem; }
+th, td { padding: .3rem .6rem; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+td:first-child { white-space: normal; }
+th { color: var(--ink-2); font-weight: 600; }
+td small { color: var(--ink-2); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 1rem; }
+.grid section { margin-top: 1rem; }
+.legend { display: flex; gap: 1rem; color: var(--ink-2); font-size: .85rem; margin-bottom: .25rem; }
+.legend span::before { content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; background: var(--c); }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--ink-2); font-size: 11px; }
+svg .grid-line { stroke: var(--rule); }
+svg .main { fill: var(--series-1); }
+svg .sub { fill: var(--series-2); }
+svg .hit { fill: transparent; }
+svg g:hover .hit { fill: var(--ink); fill-opacity: .06; }
+p.empty { color: var(--ink-2); margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ccstats</h1>
+  <form method="get">
+    <select name="range" onchange="this.form.submit()" aria-label="Time range">
+      {{range .Ranges}}<option value="{{.Key}}"{{if eq .Key $.Range}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <select name="project" onchange="this.form.submit()" aria-label="Project">
+      <option value="">all projects</option>
+      {{range .AllProjects}}<option{{if eq . $.Project}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <noscript><button>Apply</button></noscript>
+  </form>
+</header>
+
+<section>
+  <dl>
+    <div><dt>Tokens</dt><dd>{{tok .Usage.Total}}<small>{{tok .Usage.Input}} in · {{tok .Usage.CacheRead}} cache read · {{tok .Usage.Output}} out</small></dd></div>
+    <div><dt>Active time</dt><dd>{{dur .Active}}<small>main threads, gaps &gt; 5m excluded</small></dd></div>
+    <div><dt>Sessions</dt><dd>{{.Sessions}}</dd></div>
+    <div><dt>Subagent runs</dt><dd>{{.Subagents}}</dd></div>
+    <div><dt>Prompts typed</dt><dd>{{.Prompts}}</dd></div>
+  </dl>
+</section>
+
+<section>
+  <h2>Running now <small>(activity in the last 10 minutes)</small></h2>
+  {{if .Live}}
+  <table>
+    <tr><th>Project</th><th>Session</th><th>Last activity</th><th>Active subagents</th></tr>
+    {{range .Live}}<tr><td>{{.Project}}</td><td><small>{{short .Session}}</small></td><td>{{ago .Last}}</td><td>{{.Subagents}}</td></tr>{{end}}
+  </table>
+  {{else}}<p class="empty">No session is active.</p>{{end}}
+</section>
+
+<section>
+  <h2>Tokens per day</h2>
+  {{if .Days}}
+  <div class="legend"><span style="--c: var(--series-1)">main sessions</span><span style="--c: var(--series-2)">subagents</span></div>
+  <svg viewBox="0 0 {{.Chart.W}} {{.Chart.H}}" role="img" aria-label="Tokens per day, main sessions and subagents stacked">
+    {{range .Chart.Ticks}}<line class="grid-line" x1="{{$.Chart.Left}}" x2="{{$.Chart.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text x="{{$.Chart.Left}}" dx="-6" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+    {{range .Chart.Bars}}<g><title>{{.Title}}</title>
+      <rect class="hit" x="{{.X}}" y="{{.HitY}}" width="{{.W}}" height="{{.HitH}}"/>
+      {{if .Main}}<path class="main" d="{{.Main}}"/>{{end}}{{if .Sub}}<path class="sub" d="{{.Sub}}"/>{{end}}
+      {{if .Label}}<text x="{{.X}}" y="{{$.Chart.H}}" dy="-6">{{.Label}}</text>{{end}}
+    </g>{{end}}
+  </svg>
+  <details><summary>Table</summary>
+    <table>
+      <tr><th>Day</th><th>Main</th><th>Subagents</th><th>Total</th></tr>
+      {{range .Days}}<tr><td>{{.Date.Format "Mon 2 Jan 2006"}}</td><td>{{tok .Main}}</td><td>{{tok .Sub}}</td><td>{{tok .Total}}</td></tr>{{end}}
+    </table>
+  </details>
+  {{else}}<p class="empty">No usage in this range.</p>{{end}}
+</section>
+
+<section>
+  <h2>Projects</h2>
+  <table>
+    <tr><th>Project</th><th>Active</th><th>Sessions</th><th>Subagent runs</th><th>Prompts</th><th>Input</th><th>Cache read</th><th>Output</th><th>Total</th><th>Subagent share</th></tr>
+    {{range .Projects}}<tr><td><a href="?range={{$.Range}}&amp;project={{.Name}}">{{.Name}}</a></td><td>{{dur .Active}}</td><td>{{.Sessions}}</td><td>{{.Subagents}}</td><td>{{.Prompts}}</td><td>{{tok .Usage.Input}}</td><td>{{tok .Usage.CacheRead}}</td><td>{{tok .Usage.Output}}</td><td>{{tok .Usage.Total}}</td><td>{{pct .SubUsage.Total .Usage.Total}}</td></tr>{{end}}
+  </table>
+</section>
+
+<div class="grid">
+<section>
+  <h2>Skills</h2>
+  {{if .Skills}}
+  <table>
+    <tr><th>Skill <small>· used most in</small></th><th>Calls</th><th>Tokens under it</th><th>Output</th></tr>
+    {{range .Skills}}<tr><td>{{.Name}}<br><small>{{join .Projects ", "}}</small></td><td>{{.Calls}}</td><td>{{tok .Usage.Total}}</td><td>{{tok .Usage.Output}}</td></tr>{{end}}
+  </table>
+  {{else}}<p class="empty">No skills used.</p>{{end}}
+</section>
+
+<section>
+  <h2>Subagent types</h2>
+  {{if .Agents}}
+  <table>
+    <tr><th>Type <small>· used most in</small></th><th>Spawns</th><th>Tokens</th><th>Output</th></tr>
+    {{range .Agents}}<tr><td>{{.Name}}<br><small>{{join .Projects ", "}}</small></td><td>{{.Calls}}</td><td>{{tok .Usage.Total}}</td><td>{{tok .Usage.Output}}</td></tr>{{end}}
+  </table>
+  {{else}}<p class="empty">No subagents used.</p>{{end}}
+</section>
+
+<section>
+  <h2>Models and effort</h2>
+  <table>
+    <tr><th>Model</th><th>Effort</th><th>Responses</th><th>Tokens</th><th>Output</th></tr>
+    {{range .Models}}<tr><td>{{.Model}}</td><td>{{or .Effort "–"}}</td><td>{{.Messages}}</td><td>{{tok .Usage.Total}}</td><td>{{tok .Usage.Output}}</td></tr>{{end}}
+  </table>
+</section>
+
+<section>
+  <h2>Slash commands</h2>
+  {{if .Commands}}
+  <table>
+    <tr><th>Command</th><th>Count</th></tr>
+    {{range .Commands}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>{{end}}
+  </table>
+  {{else}}<p class="empty">No slash commands typed.</p>{{end}}
+</section>
+
+<section>
+  <h2>Tools</h2>
+  <table>
+    <tr><th>Tool</th><th>Calls</th></tr>
+    {{range .Tools}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>{{end}}
+  </table>
+</section>
+</div>
+</body>
+</html>
