@@ -137,8 +137,9 @@ function apply(sc, ev, live) {
       break;
     case 'usage':
       if (!a) break;
-      a.ctx = ev.context;
-      a.out += ev.output;
+      // The server omits zero counts.
+      a.ctx = ev.context || 0;
+      a.out += ev.output || 0;
       if (ev.model) a.model = ev.model;
       break;
     case 'thinking':
