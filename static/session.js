@@ -1331,8 +1331,11 @@ function resize() {
   const bar = document.querySelector('.bar').getBoundingClientRect();
   const tl = document.getElementById('timeline-wrap').getBoundingClientRect();
   const before = `${view.w}x${view.h}`;
-  Object.assign(view, { w: canvas.clientWidth, h: canvas.clientHeight, top: bar.bottom + 8, bottom: canvas.clientHeight - tl.top + 8 });
-  document.getElementById('hint').style.bottom = view.bottom + 'px';
+  // The hint sits on the timeline and can wrap, so the free area ends above it.
+  const hint = document.getElementById('hint');
+  hint.style.bottom = (canvas.clientHeight - tl.top + 8) + 'px';
+  const floor = Math.min(tl.top, hint.getBoundingClientRect().top);
+  Object.assign(view, { w: canvas.clientWidth, h: canvas.clientHeight, top: bar.bottom + 8, bottom: canvas.clientHeight - floor + 8 });
   // The best packing depends on the view's shape.
   if (overview && before !== `${view.w}x${view.h}`) arrange();
 }
