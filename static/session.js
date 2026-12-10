@@ -373,11 +373,15 @@ function rect(a, ox = a.x, oy = a.y) {
   return { x: ox - e.l, y: oy - e.t, w: BOX_W + e.l + e.r, h: boxH(a) + e.t + e.b };
 }
 
-// wire returns the right-angled path from a parent box to a child box.
+// wire returns the right-angled path from a parent box to a child box. It
+// turns down close to the parent, in the gap the layout leaves before the
+// child column, so a child dragged further out does not pull the vertical
+// run under its siblings' boxes.
 function wire(p, c) {
   const rp = rect(p), rc = rect(c);
   const y0 = rp.y + PAD + 2, y1 = rc.y + PAD + 2;
-  const x0 = rp.x + rp.w, x1 = rc.x, mx = (x0 + x1) / 2;
+  const x0 = rp.x + rp.w, x1 = rc.x;
+  const mx = x0 + Math.min(GAP_X / 2, Math.max(12, (x1 - x0) / 2));
   return [[x0, y0], [mx, y0], [mx, y1], [x1, y1]];
 }
 
@@ -699,6 +703,41 @@ function drawWires(sc, now) {
     ctx.moveTo(x, y); ctx.lineTo(x - 8, y - 5); ctx.lineTo(x - 8, y + 5);
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
+}
+
+// drawCrossings redraws, dashed and on top, the stretches of wires that run
+// behind a box other than their own ends, so a wire never vanishes. Wires
+// are axis-aligned, so each crossing is a clipped segment.
+function drawCrossings(now) {
+  const boxes = [...allAgents()].filter(b => alphaOf(b, now) > 0).map(b => [b, rect(b)]);
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 4]);
+  for (const sc of scenes.values()) {
+    for (const c of sc.agents.values()) {
+      const p = c.parent && sc.agents.get(c.parent);
+      if (!p) continue;
+      const path = wire(p, c);
+      ctx.globalAlpha = alphaOf(c, now) * 0.9;
+      ctx.strokeStyle = isWireSelected(c) ? C.ink : C.dim;
+      ctx.beginPath();
+      for (let i = 1; i < path.length; i++) {
+        const [ax, ay] = path[i - 1], [bx, by] = path[i];
+        for (const [b, r] of boxes) {
+          if (b === p || b === c) continue;
+          if (ay === by && ay > r.y && ay < r.y + r.h) {
+            const x0 = Math.max(Math.min(ax, bx), r.x), x1 = Math.min(Math.max(ax, bx), r.x + r.w);
+            if (x1 > x0) { ctx.moveTo(x0, ay); ctx.lineTo(x1, ay); }
+          } else if (ax === bx && ax > r.x && ax < r.x + r.w) {
+            const y0 = Math.max(Math.min(ay, by), r.y), y1 = Math.min(Math.max(ay, by), r.y + r.h);
+            if (y1 > y0) { ctx.moveTo(ax, y0); ctx.lineTo(ax, y1); }
+          }
+        }
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
   ctx.globalAlpha = 1;
 }
 
@@ -1363,6 +1402,7 @@ function frame(now) {
     drawPackets(sc, now);
     for (const a of sc.agents.values()) drawBox(a, now);
   }
+  drawCrossings(now);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawOverlay();
   requestAnimationFrame(frame);
