@@ -104,19 +104,13 @@ OVERLAY = r"""
     background:rgba(12,10,6,.94);border:1px solid #b8862b;color:#ffb000;font:600 20px/1.4 ui-monospace,Menlo,monospace;
     padding:.6rem 1.2rem;box-shadow:0 0 40px rgba(255,176,0,.18);white-space:nowrap;opacity:0;transition:opacity .35s}
   #__cap::before{content:"> ";color:#b8862b}
-  #__cap.on{opacity:1}
-  #__end{position:fixed;inset:0;z-index:99996;background:#0c0a06;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:.6rem;color:#ffb000;font:18px ui-monospace,Menlo,monospace;opacity:0;transition:opacity .8s;pointer-events:none}
-  #__end.on{opacity:1}
-  #__end b{font-size:76px;text-shadow:0 0 22px rgba(255,176,0,.55)}
-  #__end span{color:#b8862b}`;
+  #__cap.on{opacity:1}`;
   addEventListener('DOMContentLoaded', () => {
     const st = document.createElement('style'); st.textContent = css; document.head.append(st);
     const c = document.createElement('div'); c.id = '__cur';
     c.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M3 2 L3 19 L7.6 14.8 L10.8 21.6 L13.9 20.2 L10.8 13.6 L17 13.4 Z" fill="#fff6dc" stroke="#0c0a06" stroke-width="1.5" stroke-linejoin="round"/></svg>';
     document.body.append(c);
     const cap = document.createElement('div'); cap.id = '__cap'; document.body.append(cap);
-    const end = document.createElement('div'); end.id = '__end'; document.body.append(end);
     addEventListener('mousemove', e => { c.style.transform = `translate(${e.clientX - 3}px,${e.clientY - 2}px)`; }, true);
     addEventListener('mousedown', e => {
       const r = document.createElement('div'); r.className = '__ring';
@@ -131,10 +125,6 @@ OVERLAY = r"""
     cap.classList.add('on'); cap.textContent = '';
     let i = 0;
     cap.__t = setInterval(() => { cap.textContent = t.slice(0, ++i); if (i >= t.length) clearInterval(cap.__t); }, 16);
-  };
-  window.__end = (title, sub) => {
-    const e = document.getElementById('__end');
-    e.innerHTML = `<b>${title}</b><span>${sub}</span>`; e.classList.add('on');
   };
   // Director helpers for the live page; they read its globals when called.
   window.__q = {
@@ -234,8 +224,8 @@ class Director:
             self.mouse("mouseWheel", x, y, deltaX=0, deltaY=dy)
             time.sleep(gap)
 
-    def cap(self, text):
-        self.js(f"__caption({json.dumps(text)})")
+    def cap(self, text, secs=2.8):
+        self.js(f"__caption({json.dumps(text)}); setTimeout(() => __caption(''), {int(secs * 1000)})")
 
     def settle(self, timeout=4):
         """Waits until the camera stops moving, so screen points hold."""
@@ -259,13 +249,11 @@ def tour(d):
     api = "skyline/api"
     # Dashboard.
     d.until(0.4)
-    d.cap("agent-hud · every Claude Code session on this machine, in one place")
     d.move(W * 0.5, H * 0.32, 1.0)
     d.until(2.2)
     d.js("scrollTo({top: document.querySelectorAll('section')[2].offsetTop - 60, behavior: 'smooth'})")
     d.move(W * 0.62, H * 0.5, 1.2)
     d.until(4.0)
-    d.cap("tokens, active time, skills and subagents · per project, per day")
     d.js("scrollTo({top: document.querySelectorAll('section')[3].offsetTop - 60, behavior: 'smooth'})")
     d.until(6.0)
     d.js("scrollTo({top: 0, behavior: 'smooth'})")
@@ -275,25 +263,21 @@ def tour(d):
 
     # Overview.
     d.until(8.6)
-    d.cap("watch --all · every running session, live")
+    d.cap("every running session, live")
     d.move(W * 0.45, H * 0.45, 1.2)
     d.until(11.2)
-    d.cap("tidy re-packs the view every 10 s · click to pause it")
     d.click(*d.pt("__q.el('#tidy')"), dur=1.0)
     d.until(14.5)
-    d.cap("skyline/api is about to fan out into subagents…")
     d.move(*d.pt(f"__q.inside(__q.agent('{api}', 'main'), 0.5, 0.5)"), 1.0)
 
     # Spawn at 17; then frame the session.
     d.until(18.3)
     d.js(f"(() => {{ const f = __q.fitScene('{api}', 70); __q.tween(f.x, f.y, f.z, 1600); }})()")
     d.until(20.2)
-    d.cap("tasks run down the wires · tool calls type in as they happen")
     d.move(*d.pt(f"__q.inside(__q.agent('{api}', 'a2tests'), 0.5, 0.45)"), 1.4)
 
     # Scroll a log.
     d.until(24.0)
-    d.cap("scroll a box to read its whole tool log")
     x, y = d.pt(f"__q.inside(__q.agent('{api}', 'main'), 0.45, 0.5)")
     d.wheel(x, y, -100, 3, 0.35)
     time.sleep(0.6)
@@ -301,19 +285,17 @@ def tour(d):
 
     # Resize.
     d.until(27.6)
-    d.cap("drag a corner to resize · neighbours stay put")
     x, y = d.pt(f"__q.corner(__q.agent('{api}', 'main'), -1, 1)")
     d.drag(x, y, x - 40, y + 120, 1.3)
 
     # Move.
     d.until(30.8)
-    d.cap("drag a title bar to move a box")
     x, y = d.pt(f"__q.title(__q.agent('{api}', 'a3review'))")
     d.drag(x, y, x + 110, y + 40, 1.0)
 
     # Wire history: the message to a1bucket goes out at 33.
     d.until(33.6)
-    d.cap("click a wire · everything passed between agent and subagent")
+    d.cap("click a wire: what passed between the agents")
     d.click(*d.pt(f"__q.wire(__q.agent('{api}', 'a1bucket'))"), dur=0.9)
     d.until(36.6)
     d.click(*d.pt("__q.el('#card details summary')"), dur=0.7)
@@ -322,41 +304,34 @@ def tour(d):
 
     # Ghost: a2tests hands back at 38.
     d.until(40.4)
-    d.cap("finished subagents linger as ghosts · click twice to dismiss")
+    d.cap("finished subagents linger as ghosts")
     d.click(*d.pt(f"__q.ghost(__q.agent('{api}', 'a2tests'))"), dur=0.9)
     time.sleep(0.55)
     d.click(d.x, d.y, dur=0.1)
 
     # Details.
     d.until(43.8)
-    d.cap("click any box or row for the details")
     d.click(*d.pt(f"__q.row(__q.agent('{api}', 'a1bucket'), 1)"), dur=0.9)
     d.until(46.8)
     d.click(*d.pt("__q.el('#card-body button')"), dur=0.7)
 
     # Tidy.
     d.until(48.2)
-    d.cap("tidy · re-pack and refit everything")
+    d.cap("tidy re-packs the view")
     d.js("tidyLeft = 2; renderTidy()")
     d.click(*d.pt("__q.el('#tidy')"), dur=0.9)
     d.until(52.0)
     d.settle()
-    d.cap("the timeline · who did what, minute by minute")
     d.move(W * 0.7, H * 0.9, 1.2)
 
     # One session.
     d.until(55.5)
-    d.cap("click a session's title to open it on its own")
     d.c.loaded.clear()
     d.click(*d.pt("__q.frameTitle('pixel-forge')"), dur=1.0)
     d.c.loaded.wait(10)
     d.until(57.5)
-    d.cap("one session, full detail")
     d.move(W * 0.5, H * 0.45, 1.5)
     d.until(61.0)
-    d.cap("")
-    d.js("__end('agent-hud', 'reads Claude Code transcripts · no hooks · runs locally')")
-    time.sleep(3.5)
 
 
 def main():
