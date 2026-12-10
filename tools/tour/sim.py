@@ -213,14 +213,11 @@ API_SUB = {
                ("Bash", {"command": "go vet ./internal/ratelimit/", "description": "Vet the package"}), ("Read", {"file_path": "internal/clock/clock.go"})],
     "tests": [("Write", {"file_path": "internal/ratelimit/bucket_test.go"}), ("Bash", {"command": "go test ./internal/ratelimit/", "description": "Run the tests"}),
               ("Edit", {"file_path": "internal/ratelimit/bucket_test.go"}), ("Read", {"file_path": "internal/ratelimit/bucket.go"})],
-    "review": [("Read", {"file_path": "internal/http/middleware.go"}), ("Grep", {"pattern": "X-RateLimit"}),
-               ("Bash", {"command": "git diff main", "description": "Read the diff"}), ("Read", {"file_path": "internal/ratelimit/bucket.go"})],
 }
 
 TASKS = {
     "bucket": "Implement a token bucket rate limiter in internal/ratelimit.\n\nRequirements:\n- one bucket per client key (API token, else remote IP)\n- refill rate and burst size come from config\n- safe for concurrent use; no global lock on the hot path\n- inject the clock so tests can control time\n\nExpose `Allow(key string) (ok bool, retryAfter time.Duration)`.\nDo not wire it into the router; another agent does that.",
     "tests": "Write table-driven tests for internal/ratelimit.\n\nCover:\n- a fresh key gets the full burst\n- tokens refill at the configured rate\n- independent keys do not share buckets\n- Retry-After is correct to the millisecond\n- 1000 goroutines hammering one key never over-admit\n\nUse the fake clock in internal/clock. Report any bug you find instead of fixing it.",
-    "review": "Review the rate limiting change on this branch for correctness and API design.\n\nFocus on:\n- headers: X-RateLimit-Limit, -Remaining, -Reset and Retry-After on 429\n- behaviour behind the load balancer (X-Forwarded-For)\n- memory growth from abandoned keys\n\nReport findings ranked by severity. Do not edit files.",
 }
 
 
@@ -229,12 +226,11 @@ def live_api(root, t0):
     s.at(-6)
     s.w.user(None, "Add per-client rate limiting to the public API and cover it with tests. Use subagents for the parts that can run in parallel.")
     s.bg(s.work, None, API_MAIN, (0.4, 1.0), msgs=["The router has one middleware chain; the limiter fits after auth.",
-                                                   "Splitting this into limiter, tests and a review."])
+                                                   "Splitting this into the limiter and its tests."])
     s.at(17)
     s.run[None] = None
     for aid, typ, desc, key in [("a1bucket", "general-purpose", "Implement the token bucket", "bucket"),
-                                ("a2tests", "general-purpose", "Write rate limit tests", "tests"),
-                                ("a3review", "code-reviewer", "Review the middleware", "review")]:
+                                ("a2tests", "general-purpose", "Write rate limit tests", "tests")]:
         s.spawn(aid, typ, desc, TASKS[key])
         long = (5, ("Bash", {"command": "go test -race ./internal/ratelimit/", "description": "Race test"}, 6.0)) if key == "tests" else None
         s.bg(s.work, aid, API_SUB[key], (0.3, 0.9), model="claude-sonnet-5-5", long=long,
@@ -247,8 +243,6 @@ def live_api(root, t0):
     s.send("a1bucket", "Also cap bursts at 20 requests per client, whatever the config says. The billing team asked for a hard ceiling.")
     s.at(38)
     s.handback("a2tests", "Tests written: 14 cases in internal/ratelimit/bucket_test.go, all passing with -race.\n\nOne real bug found and left for you:\n- Allow() reads the clock twice, so under contention a refill can be counted twice.\n  bucket.go:58, reproduced by TestConcurrentRefill (skipped, with a TODO).\n\nCoverage of the package: 94.1%.")
-    s.at(55)
-    s.handback("a3review", "Two findings:\n1. high: X-Forwarded-For is trusted from any peer; spoofable. Trust it only from the load balancer's range.\n2. medium: buckets for one-off clients are never evicted. Add a TTL sweep.")
 
 
 WEB_MAIN = [("Read", {"file_path": "web/src/views/Usage.ts"}), ("Edit", {"file_path": "web/src/views/Usage.ts"}),

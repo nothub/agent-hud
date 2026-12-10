@@ -271,7 +271,7 @@ def tour(d):
     d.move(*d.pt(f"__q.inside(__q.agent('{api}', 'main'), 0.5, 0.5)"), 1.0)
 
     # Spawn at 17; then frame the session.
-    d.until(18.3)
+    d.until(19.2)
     d.js(f"(() => {{ const f = __q.fitScene('{api}', 70); __q.tween(f.x, f.y, f.z, 1600); }})()")
     d.until(20.2)
     d.move(*d.pt(f"__q.inside(__q.agent('{api}', 'a2tests'), 0.5, 0.45)"), 1.4)
@@ -290,7 +290,7 @@ def tour(d):
 
     # Move.
     d.until(30.8)
-    x, y = d.pt(f"__q.title(__q.agent('{api}', 'a3review'))")
+    x, y = d.pt(f"__q.title(__q.agent('{api}', 'a2tests'))")
     d.drag(x, y, x + 110, y + 40, 1.0)
 
     # Wire history: the message to a1bucket goes out at 33.
