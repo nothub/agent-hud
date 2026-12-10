@@ -332,6 +332,8 @@ def tour(d):
     d.until(57.5)
     d.move(W * 0.5, H * 0.45, 1.5)
     d.until(61.0)
+    # A beat of stillness before the cut.
+    time.sleep(1.0)
 
 
 def main():
