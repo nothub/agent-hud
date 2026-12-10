@@ -1,2 +1,11 @@
 /.claude/settings.local.json
 /agent-hud
+/tools/tour/agent-hud
+/tools/tour/chrome/
+/tools/tour/data/
+/tools/tour/frames/
+/tools/tour/frames.txt
+/tools/tour/server.log
+/tools/tour/src/
+/tools/tour/review/
+/tools/tour/__pycache__/

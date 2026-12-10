@@ -27,6 +27,14 @@ The live view tails the session's transcript and subagent transcripts every
 500 ms and streams the events over server-sent events. It needs no Claude Code
 hooks or settings changes.
 
+## Tour
+
+[`tools/tour/tour.mp4`](tools/tour/tour.mp4) walks through the dashboard and
+the live views in about a minute. `python3 tools/tour/tour.py` records it
+again: it generates fake transcripts, runs agent-hud on them, and drives
+headless Chrome through a script. It needs `go`, `google-chrome` and
+`ffmpeg`; the video is stored with Git LFS.
+
 ## What the numbers mean
 
 - **Tokens** are summed per API response. Input includes cache writes.
