@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"ccstats/internal/ingest"
+	"agent-hud/internal/ingest"
 )
 
 func TestBuild(t *testing.T) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>{{.Project}} · ccstats live</title>
+<title>{{.Project}} · agent-hud live</title>
 <link rel="stylesheet" href="/static/theme.css">
 <style>
 html, body { height: 100%; overflow: hidden; }
@@ -51,7 +51,7 @@ button.inline[aria-pressed="true"] { color: var(--ink-2); }
 <canvas id="graph" aria-label="Live graph of the session's agents and tool calls"></canvas>
 
 <div class="bar box">
-  <h1><a href="/">ccstats</a><span class="prompt">:~$ watch</span> {{if .Overview}}--all{{else}}{{.Project}}{{end}}</h1>
+  <h1><a href="/">agent-hud</a><span class="prompt">:~$ watch</span> {{if .Overview}}--all{{else}}{{.Project}}{{end}}</h1>
   <nav aria-label="Running sessions">
     <a href="/live"{{if .Overview}} aria-current="page"{{end}}>all</a>
     {{range .Live}}<a href="/session/{{.Session}}"{{if eq .Session $.ID}} aria-current="page"{{end}}>{{.Project}} {{short .Session}}</a>{{end}}

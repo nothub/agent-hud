@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"ccstats/internal/ingest"
-	"ccstats/internal/live"
-	"ccstats/internal/report"
+	"agent-hud/internal/ingest"
+	"agent-hud/internal/live"
+	"agent-hud/internal/report"
 )
 
 //go:embed page.html session.html

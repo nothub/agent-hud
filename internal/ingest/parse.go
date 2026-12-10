@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// transcript is the subset of a transcript line that ccstats reads.
+// transcript is the subset of a transcript line that agent-hud reads.
 type transcript struct {
 	Type             string    `json:"type"`
 	UUID             string    `json:"uuid"`

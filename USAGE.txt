@@ -1,16 +1,16 @@
-ccstats - Claude Code usage dashboard
+agent-hud - Claude Code usage dashboard
 
 Usage:
-  ccstats serve [flags]   ingest transcripts and serve the dashboard
-  ccstats help            show this help
-  ccstats version         show the version
+  agent-hud serve [flags]   ingest transcripts and serve the dashboard
+  agent-hud help            show this help
+  agent-hud version         show the version
 
 Flags for serve:
   -addr string      listen address (default "127.0.0.1:7878")
   -source string    transcript directory (default "$CLAUDE_CONFIG_DIR/projects",
                     or "~/.claude/projects")
   -data string      directory for the record store (default
-                    "$XDG_DATA_HOME/ccstats", or "~/.local/share/ccstats")
+                    "$XDG_DATA_HOME/agent-hud", or "~/.local/share/agent-hud")
   -interval duration  rescan interval (default 10s)
 
 serve copies usage records out of the transcripts into its own store, so the

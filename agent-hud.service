@@ -2,7 +2,7 @@
 Description=Claude Code usage dashboard
 
 [Service]
-ExecStart=%h/.local/bin/ccstats serve
+ExecStart=%h/.local/bin/agent-hud serve
 Restart=on-failure
 
 [Install]

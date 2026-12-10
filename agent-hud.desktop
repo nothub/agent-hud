@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ccstats
+Name=agent-hud
 Comment=Claude Code usage dashboard
 Exec=librewolf -P kiosk http://127.0.0.1:7878/
 Icon=utilities-system-monitor

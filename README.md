@@ -1,4 +1,4 @@
-# ccstats
+# agent-hud
 
 A local dashboard of Claude Code usage: tokens, active time, sessions and
 subagent runs per project, and which skills, subagent types, slash commands,
@@ -8,20 +8,20 @@ Each running session also has a live view at `/session/<id>`: an animated
 graph of the main agent, its subagents and their tool calls, with a timeline
 of the last minutes. Open it from "Running now" on the dashboard.
 
-ccstats tails the transcripts in `~/.claude/projects` every 10 seconds and
-copies compact usage records into `~/.local/share/ccstats/records.jsonl`.
+agent-hud tails the transcripts in `~/.claude/projects` every 10 seconds and
+copies compact usage records into `~/.local/share/agent-hud/records.jsonl`.
 Claude Code deletes old transcripts, so this store is the long-term history.
 
 ## Install
 
 ```sh
-go build -o ~/.local/bin/ccstats .
-install -Dm644 ccstats.service ~/.config/systemd/user/ccstats.service
+go build -o ~/.local/bin/agent-hud .
+install -Dm644 agent-hud.service ~/.config/systemd/user/agent-hud.service
 systemctl --user daemon-reload
-systemctl --user enable --now ccstats
+systemctl --user enable --now agent-hud
 ```
 
-Open <http://127.0.0.1:7878>. Logs: `journalctl --user -u ccstats`.
+Open <http://127.0.0.1:7878>. Logs: `journalctl --user -u agent-hud`.
 
 The live view tails the session's transcript and subagent transcripts every
 500 ms and streams the events over server-sent events. It needs no Claude Code

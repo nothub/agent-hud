@@ -1,4 +1,4 @@
-// Command ccstats serves a dashboard of Claude Code token usage per project,
+// Command agent-hud serves a dashboard of Claude Code token usage per project,
 // skill, subagent type, and model.
 package main
 
@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"ccstats/internal/ingest"
+	"agent-hud/internal/ingest"
 )
 
 //go:embed USAGE.txt
@@ -112,7 +112,7 @@ func defaultSource(home string) string {
 
 func defaultData(home string) string {
 	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		return filepath.Join(d, "ccstats")
+		return filepath.Join(d, "agent-hud")
 	}
-	return filepath.Join(home, ".local", "share", "ccstats")
+	return filepath.Join(home, ".local", "share", "agent-hud")
 }

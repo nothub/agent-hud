@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"ccstats/internal/ingest"
+	"agent-hud/internal/ingest"
 )
 
 // Gaps longer than idleGap between two events of a session count as a break,
