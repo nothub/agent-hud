@@ -195,26 +195,29 @@ function boxH(a) {
 
 // layoutScene draws a session's agents as a tree growing to the right from
 // top: each agent sits vertically centred on the stack of its subagents.
-// Positions are top-left.
+// Boxes take their real size, resizes included. Positions are top-left of
+// the unresized box, as rect expects.
 function layoutScene(sc, top) {
   const main = sc.agents.get('main');
+  const h = a => boxH(a) + a.ext.t + a.ext.b;
+  const w = a => BOX_W + a.ext.l + a.ext.r;
   const spans = new Map();
   const span = a => {
     const kids = children(sc, a.id);
     const k = kids.reduce((s, c) => s + span(c), 0) + GAP_Y * Math.max(0, kids.length - 1);
-    const s = Math.max(boxH(a), k);
+    const s = Math.max(h(a), k);
     spans.set(a.id, s);
     return s;
   };
   const place = (a, x, y0) => {
     const s = spans.get(a.id);
-    a.tx = x;
-    a.ty = y0 + s / 2 - boxH(a) / 2;
+    a.tx = x + a.ext.l;
+    a.ty = y0 + s / 2 - h(a) / 2 + a.ext.t;
     const kids = children(sc, a.id);
     const k = kids.reduce((sum, c) => sum + spans.get(c.id), 0) + GAP_Y * Math.max(0, kids.length - 1);
     let y = y0 + (s - k) / 2;
     for (const c of kids) {
-      place(c, x + BOX_W + GAP_X, y);
+      place(c, x + w(a) + GAP_X, y);
       y += spans.get(c.id) + GAP_Y;
     }
   };
