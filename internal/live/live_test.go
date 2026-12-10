@@ -59,6 +59,24 @@ func TestPoll(t *testing.T) {
 	check(t, evs, []Event{{Type: "agent_done", Agent: "a1"}})
 }
 
+func TestAgentEventComesFirst(t *testing.T) {
+	root := t.TempDir()
+	proj := filepath.Join(root, "-w-p")
+	must(t, os.MkdirAll(proj, 0o700))
+	// The second line is older than the first.
+	lines := `{"type":"user","timestamp":"2026-12-01T10:00:05Z","cwd":"/w/p","message":{"role":"user","content":"later"}}
+{"type":"user","timestamp":"2026-12-01T10:00:01Z","cwd":"/w/p","message":{"role":"user","content":"earlier"}}
+`
+	must(t, os.WriteFile(filepath.Join(proj, sid+".jsonl"), []byte(lines), 0o600))
+	s, err := Open(root, sid)
+	must(t, err)
+	evs, err := s.Poll()
+	must(t, err)
+	if len(evs) != 3 || evs[0].Type != "agent" {
+		t.Fatalf("events = %+v, want the agent event first", evs)
+	}
+}
+
 func check(t *testing.T, got, want []Event) {
 	t.Helper()
 	if len(got) != len(want) {

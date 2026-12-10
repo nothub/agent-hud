@@ -98,11 +98,7 @@ func (s *Session) Poll() ([]Event, error) {
 	}
 	if !s.started {
 		s.started = true
-		t := time.Now()
-		if len(main) > 0 {
-			t = main[0].T
-		}
-		evs = append(evs, Event{Type: "agent", T: t, Agent: MainAgent, Name: "main", Label: s.Cwd})
+		evs = append(evs, Event{Type: "agent", T: earliest(main), Agent: MainAgent, Name: "main", Label: s.Cwd})
 	}
 	evs = append(evs, main...)
 
@@ -126,10 +122,7 @@ func (s *Session) Poll() ([]Event, error) {
 		if !a.started {
 			a.started = true
 			m, _ := readMeta(a.metaPath)
-			t := time.Now()
-			if len(lines) > 0 {
-				t = lines[0].T
-			}
+			t := earliest(lines)
 			parent := m.ParentAgentID
 			if parent == "" {
 				parent = MainAgent
@@ -146,6 +139,23 @@ func (s *Session) Poll() ([]Event, error) {
 	}
 	slices.SortStableFunc(evs, func(a, b Event) int { return a.T.Compare(b.T) })
 	return evs, nil
+}
+
+// earliest returns the time of the earliest event, or now when there is
+// none. An agent's start event takes this time so that sorting by time keeps
+// it ahead of the agent's own events, which transcripts do not always write
+// in time order.
+func earliest(evs []Event) time.Time {
+	if len(evs) == 0 {
+		return time.Now()
+	}
+	t := evs[0].T
+	for _, e := range evs[1:] {
+		if e.T.Before(t) {
+			t = e.T
+		}
+	}
+	return t
 }
 
 func (s *Session) mainPath() string { return s.mainDir + ".jsonl" }
