@@ -316,10 +316,12 @@ function frameOf(sc) {
   return { x: b.x0 - FRAME_PAD, y: y0 - FRAME_PAD, w: b.x1 - b.x0 + 2 * FRAME_PAD, h: b.y1 - y0 + 2 * FRAME_PAD };
 }
 
-// tidy forgets every box position and lays everything out afresh.
+// tidy forgets every box position, lays everything out afresh, and fits the
+// camera to it.
 function tidy() {
   for (const a of allAgents()) a.placed = false;
   arrange();
+  cam.auto = true;
 }
 
 // shelf places scene frames left to right, k per row, each row as tall as
