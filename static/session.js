@@ -6,8 +6,8 @@ const C = {
 };
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const FONT_PX = 13, LINE = 18, PAD = 10;
-const BOX_COLS = 46;
-const TOOL_ROWS = { main: 6, sub: 4 };
+const BOX_COLS = 69;
+const TOOL_ROWS = { main: 10, sub: 8 };
 const GAP_X = 96, GAP_Y = 22;
 // In the overview each session is packed as a frame: FRAME_PAD around its
 // boxes and title, SCENE_GAP between frames. Borders run midway between
@@ -40,12 +40,16 @@ const GHOST = ['..####..', '.######.', '########', '#..##..#', '########', '####
 // ARM_MS closes the box.
 const CROSS = ['#......#', '.#....#.', '..#..#..', '...##...', '...##...', '..#..#..', '.#....#.', '#......#'];
 const GHOST_PX = 2, ARM_MS = 1000;
+// A box's scrollbar shows for SCROLL_SHOW ms after the last scroll, then
+// fades over SCROLL_FADE ms.
+const SCROLL_SHOW = 900, SCROLL_FADE = 400;
 
 const overview = 'overview' in document.body.dataset;
 const canvas = document.getElementById('graph');
 const ctx = canvas.getContext('2d');
 const timelineEl = document.getElementById('timeline');
 const card = document.getElementById('card');
+const cardBody = document.getElementById('card-body');
 const statsEl = document.getElementById('stats');
 const statusEl = document.getElementById('status');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -118,6 +122,7 @@ function apply(sc, ev, live) {
         born: t, bornWall: wall, lastAt: t, done: false, doneAt: 0,
         ctx: 0, out: 0, calls: 0, log: [], msg: null,
         ext: { l: 0, t: 0, r: 0, b: 0 }, // how far the user dragged each edge out
+        scroll: 0, scrolledAt: -Infinity, // tool log rows scrolled back from the newest
       });
       // Subagent types repeat, so lanes are named by task. An event that came
       // first may have opened the lane without a name.
@@ -156,7 +161,9 @@ function apply(sc, ev, live) {
       const entry = { id: ev.id, agent: ev.agent, name: ev.name, label: ev.label || '', start: t, end: 0, error: false };
       a.calls++;
       a.log.push(entry);
-      if (a.log.length > 200) a.log.shift();
+      // While scrolled back, keep the same rows in view.
+      if (a.scroll > 0) a.scroll++;
+      if (a.log.length > 200) { a.log.shift(); a.scroll = Math.max(0, a.scroll - 1); }
       sc.tools.set(ev.id, entry);
       break;
     }
@@ -799,10 +806,11 @@ function drawBox(a, now) {
   if (a.id !== 'main') line(a.label || '—', C.dim);
   line(`${shortModel(a.model)}  ctx ${tok(a.ctx)}  out ${tok(a.out)}  calls ${a.calls}`, C.dim);
 
-  // Rows a taller box gains go to the tool log.
-  const n = (a.id === 'main' ? TOOL_ROWS.main : TOOL_ROWS.sub) + Math.floor((a.ext.t + a.ext.b) / LINE);
-  const rows = a.log.slice(-n);
+  const n = logRows(a);
+  a.scroll = Math.min(a.scroll, Math.max(0, a.log.length - n));
+  const rows = a.log.slice(Math.max(0, a.log.length - n - a.scroll), a.log.length - a.scroll);
   a.rowsTop = row - LINE + 4;
+  drawScrollbar(a, x + w - 4, a.rowsTop, n * LINE, n, now);
   a.rowIDs = rows.map(t => t.id);
   for (let i = 0; i < n; i++) {
     const t = rows[i];
@@ -832,6 +840,29 @@ function drawBox(a, now) {
     line(`${m.user ? '$' : '»'} ${typed(m.text, m.at, now)}`, m.user ? C.cyan : fresh ? C.ink : C.dim, fresh);
   }
   ctx.globalAlpha = 1;
+}
+
+// logRows is how many tool log rows a box shows; rows a taller box gains go
+// to the log.
+function logRows(a) {
+  return (a.id === 'main' ? TOOL_ROWS.main : TOOL_ROWS.sub) + Math.floor((a.ext.t + a.ext.b) / LINE);
+}
+
+// drawScrollbar draws a thin thumb at x over a track of height h, placed by
+// how far a's log is scrolled back. It shows only for a moment after a
+// scroll, then fades.
+function drawScrollbar(a, x, top, h, n, now) {
+  const total = a.log.length;
+  const age = now - a.scrolledAt;
+  if (total <= n || age > SCROLL_SHOW + SCROLL_FADE) return;
+  const fade = age < SCROLL_SHOW ? 1 : 1 - (age - SCROLL_SHOW) / SCROLL_FADE;
+  const th = Math.max(8, h * n / total);
+  const ty = top + (h - th) * (1 - a.scroll / (total - n));
+  const keep = ctx.globalAlpha;
+  ctx.globalAlpha = keep * fade * 0.8;
+  ctx.fillStyle = C.ink;
+  ctx.fillRect(x - 1.5, ty, 3, th);
+  ctx.globalAlpha = keep;
 }
 
 // ---------------------------------------------------------------- timeline
@@ -934,7 +965,7 @@ function renderWireCard() {
   if (!p) { closeCard(); return; }
   const items = xfersOf(p, c);
   const list = items.length
-    ? `<ol class="xfers">${items.map(x => `<li><div class="dim">${x.down ? `▼ ${esc(p.name)} → ${esc(c.name)}` : `▲ ${esc(c.name)} → ${esc(p.name)}`} · ${x.kind} · ${clock(x.wall)}</div><pre>${esc(x.text)}</pre></li>`).join('')}</ol>`
+    ? `<ol class="xfers">${items.map(x => `<li><div class="dim">${x.down ? `▼ ${esc(p.name)} → ${esc(c.name)}` : `▲ ${esc(c.name)} → ${esc(p.name)}`} · ${x.kind} · ${clock(x.wall)}</div>${xferText(x)}</li>`).join('')}</ol>`
     : '<p class="dim">Nothing has passed between them yet.</p>';
   setCard(`<button aria-label="Close">x</button>
     <h2>${esc(p.name)} ⇄ ${esc(c.name)}</h2>
@@ -942,17 +973,61 @@ function renderWireCard() {
     <div class="scroll">${list}</div>`, true);
 }
 
+// xferText shows a transfer's text, folded to its first lines when long.
+function xferText(x) {
+  const lines = x.text.split('\n').length;
+  if (lines <= 3 && x.text.length <= 240) return `<pre>${esc(x.text)}</pre>`;
+  return `<details data-key="${esc(x.wall + x.kind + x.toolId)}"><summary>` +
+    `<pre class="preview">${esc(x.text)}</pre><span class="more dim">▸ show all ${lines} lines</span><span class="less dim">▾ fold</span>` +
+    `</summary><pre>${esc(x.text)}</pre></details>`;
+}
+
+// unfolded remembers which transfer texts are open, so a redraw of the card
+// keeps them open.
+const unfolded = new Set();
+card.addEventListener('toggle', e => {
+  const k = e.target.dataset.key;
+  if (k) e.target.open ? unfolded.add(k) : unfolded.delete(k);
+}, true);
+
 // setCard shows html in the card, leaving it alone when nothing changed so a
 // long history keeps its scroll position and text selection.
 function setCard(html, wide) {
   card.classList.toggle('wide', wide);
-  if (card.dataset.html !== html) {
-    card.innerHTML = html;
-    card.dataset.html = html;
-    card.querySelector('button').onclick = closeCard;
+  if (cardBody.dataset.html !== html) {
+    cardBody.innerHTML = html;
+    cardBody.dataset.html = html;
+    cardBody.querySelector('button').onclick = closeCard;
+    for (const d of cardBody.querySelectorAll('details[data-key]')) d.open = unfolded.has(d.dataset.key);
   }
   card.hidden = false;
 }
+
+// The card moves by its top border, like a box.
+let cardDrag = null;
+card.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.grip, h2')) return;
+  const r = card.getBoundingClientRect();
+  cardDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+  card.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+card.addEventListener('pointermove', e => {
+  if (!cardDrag) return;
+  const r = card.getBoundingClientRect();
+  const left = Math.min(innerWidth - 40, Math.max(40 - r.width, e.clientX - cardDrag.dx));
+  const top = Math.min(innerHeight - 40, Math.max(0, e.clientY - cardDrag.dy));
+  Object.assign(card.style, { left: left + 'px', top: top + 'px', right: 'auto' });
+});
+card.addEventListener('pointerup', () => { cardDrag = null; });
+
+// Scrollbars in the card show while scrolling and fade a moment after.
+card.addEventListener('scroll', e => {
+  const el = e.target;
+  el.classList.add('scrolling');
+  clearTimeout(el.scrollTimer);
+  el.scrollTimer = setTimeout(() => el.classList.remove('scrolling'), SCROLL_SHOW);
+}, true);
 
 function renderCard() {
   if (!selected) return;
@@ -1145,6 +1220,15 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
+  // Over a box with more log than it shows, the wheel scrolls the log.
+  const a = agentAt(e.clientX, e.clientY);
+  if (a && a.log.length > logRows(a)) {
+    const step = e.deltaMode === 1 ? e.deltaY : e.deltaY / 40;
+    const rows = Math.sign(step) * Math.max(1, Math.round(Math.abs(step)));
+    a.scroll = Math.min(a.log.length - logRows(a), Math.max(0, a.scroll - rows));
+    a.scrolledAt = performance.now();
+    return;
+  }
   cam.auto = false;
   const before = toWorld(e.clientX, e.clientY);
   cam.z = Math.min(3, Math.max(0.1, cam.z * Math.exp(-e.deltaY * 0.0015)));
@@ -1193,14 +1277,20 @@ function wireAt(sx, sy) {
   return best;
 }
 
-// boxAt reports whether a screen point falls on an agent box.
-function boxAt(sx, sy) {
+// agentAt returns the agent whose box is under a screen point; later boxes
+// draw on top, so they win.
+function agentAt(sx, sy) {
   const p = toWorld(sx, sy);
+  let hit = null;
   for (const a of allAgents()) {
     const r = rect(a);
-    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y - LINE / 2 && p.y <= r.y + r.h) return true;
+    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y - LINE / 2 && p.y <= r.y + r.h) hit = a;
   }
-  return false;
+  return hit;
+}
+
+function boxAt(sx, sy) {
+  return agentAt(sx, sy) !== null;
 }
 
 // pick opens the session under a frame title, or selects the tool row or

@@ -29,10 +29,20 @@ button.inline[aria-pressed="true"] { color: var(--ink-2); }
 .status[data-state="offline"] { color: var(--err); }
 .status:not([data-state="live"]) .live-dot { visibility: hidden; }
 #card { position: fixed; top: 4.6rem; right: .75rem; width: min(26rem, calc(100% - 1.5rem)); padding: 1rem 1rem .8rem; z-index: 2; font-size: .8rem; }
-#card .scroll { max-height: calc(100vh - 18rem); overflow: auto; }
+#card .scroll { max-height: calc(100vh - 18rem); overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .4s; }
+#card .scroll.scrolling { scrollbar-color: var(--ink-2) transparent; transition: none; }
+#card .grip { position: absolute; top: -4.5px; left: 2ch; right: 2.8rem; height: 8px; border-block: 1px solid var(--ink-2); cursor: move; }
+#card .grip:hover { border-color: var(--ink); }
+#card h2 { cursor: move; }
 #card.wide { width: min(44rem, calc(100% - 1.5rem)); }
 #card .xfers li { white-space: normal; padding: .4rem 0; }
 #card pre { margin: .3rem 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+#card summary { list-style: none; cursor: pointer; }
+#card summary::-webkit-details-marker { display: none; }
+#card .preview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#card .more, #card .less { display: block; margin-top: .2rem; }
+#card details[open] .preview, #card details[open] .more, #card details:not([open]) .less { display: none; }
+#card summary:hover .more, #card summary:hover .less { color: var(--ink); }
 #card p { margin: .2rem 0 .6rem; color: var(--ink-2); overflow-wrap: anywhere; }
 #card dl { display: grid; grid-template-columns: auto 1fr; gap: .1rem 1rem; margin: 0 0 .6rem; }
 #card dt { color: var(--ink-2); }
@@ -60,13 +70,13 @@ button.inline[aria-pressed="true"] { color: var(--ink-2); }
   <div class="status" id="status" data-state="offline"><span class="live-dot"></span><span>CONNECTING</span></div>
 </div>
 
-<div id="card" class="box" hidden></div>
+<div id="card" class="box" hidden><div class="grip" title="Drag to move"></div><div id="card-body"></div></div>
 
 <section id="timeline-wrap" class="box">
   <h2>timeline <small id="timeline-span">last 5 min</small></h2>
   <pre id="timeline" aria-label="Activity per agent over time"></pre>
 </section>
-<div class="hint" id="hint">drag: pan · drag a title bar: move · drag a corner: resize · wheel: zoom · double-click: fit · click a box, row or wire: details{{if .Overview}} · click a frame title: open that session{{end}} · █ running ▓ done ╳ failed » message $ prompt</div>
+<div class="hint" id="hint">drag: pan · drag a title bar: move · drag a corner: resize · wheel: zoom, or scroll a box's log · drag a card's top: move it · double-click: fit · click a box, row or wire: details{{if .Overview}} · click a frame title: open that session{{end}} · █ running ▓ done ╳ failed » message $ prompt</div>
 
 <script src="/static/session.js"></script>
 </body>

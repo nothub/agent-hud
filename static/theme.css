@@ -39,7 +39,7 @@ h2 small { color: var(--ink-2); font-weight: 400; }
   background: var(--bg);
   border: 1px solid var(--rule);
 }
-.box > h2 {
+.box > h2, #card-body > h2 {
   position: absolute;
   top: -0.75em;
   left: 1.5ch;
@@ -49,8 +49,8 @@ h2 small { color: var(--ink-2); font-weight: 400; }
   line-height: 1.5;
   text-shadow: 0 0 6px rgba(255, 176, 0, 0.45);
 }
-.box > h2::before { content: "[ "; color: var(--ink-2); }
-.box > h2::after { content: " ]"; color: var(--ink-2); }
+.box > h2::before, #card-body > h2::before { content: "[ "; color: var(--ink-2); }
+.box > h2::after, #card-body > h2::after { content: " ]"; color: var(--ink-2); }
 .box::before, .box::after {
   content: "";
   position: absolute;
