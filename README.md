@@ -5,8 +5,6 @@ what is running right now.
 
 [![One-minute tour of agent-hud](tools/tour/tour.gif)](tools/tour/tour.mp4)
 
-**▶ [Watch the one-minute tour](tools/tour/tour.mp4)**
-
 - **Dashboard**: tokens, active time and sessions per project, plus which
   skills, subagents, tools and models you used.
 - **Live view**: every running session as a graph of the main agent, its
