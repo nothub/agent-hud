@@ -1,4 +1,4 @@
-"""Records a scripted tour of agent-hud as tour.mp4.
+"""Records a scripted tour of agent-hud and cuts tour.gif from it.
 
 It generates fake transcripts, runs agent-hud on them, drives headless Chrome
 through the features with real mouse input, and records the screen. Needs go,
@@ -373,10 +373,16 @@ def main():
         for (t, p), nxt in zip(frames, frames[1:] + [(frames[-1][0] + 1 / 30, None)]):
             f.write(f"file '{p}'\nduration {max(0.001, nxt[0] - t):.4f}\n")
         f.write(f"file '{frames[-1][1]}'\n")
-    out = os.path.join(HERE, "tour.mp4")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", os.path.join(HERE, "frames.txt"),
-                    "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
-                    "-movflags", "+faststart", out], check=True)
+    # The GIF keeps the live view from the overview caption to the ghosts
+    # (8.4 s to 43.6 s), which stays near 13 MB. 32 colours cover the amber UI
+    # with no visible loss and fold the JPEG noise into flat areas.
+    out = os.path.join(HERE, "tour.gif")
+    palette = os.path.join(HERE, "palette.png")
+    clip = ["ffmpeg", "-v", "error", "-y", "-ss", "8.4", "-t", "35.2",
+            "-f", "concat", "-safe", "0", "-i", os.path.join(HERE, "frames.txt")]
+    subprocess.run(clip + ["-vf", "fps=15,palettegen=max_colors=32:stats_mode=diff", palette], check=True)
+    subprocess.run(clip + ["-i", palette, "-lavfi", "fps=15[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle", out],
+                   check=True)
     print(f"{len(frames)} frames over {frames[-1][0] - frames[0][0]:.1f}s -> {out}")
 
 

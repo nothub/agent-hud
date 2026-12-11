@@ -3,7 +3,7 @@
 A local dashboard for your Claude Code sessions: what ran, what it cost, and
 what is running right now.
 
-[![One-minute tour of agent-hud](tools/tour/tour.gif)](tools/tour/tour.mp4)
+![Tour of agent-hud](tools/tour/tour.gif)
 
 - **Dashboard**: tokens, active time and sessions per project, plus which
   skills, subagents, tools and models you used.
