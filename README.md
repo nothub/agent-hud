@@ -3,7 +3,7 @@
 A local dashboard for your Claude Code sessions: what ran, what it cost, and
 what is running right now.
 
-[![One-minute tour of agent-hud](tools/tour/tour.jpg)](tools/tour/tour.mp4)
+[![One-minute tour of agent-hud](tools/tour/tour.gif)](tools/tour/tour.mp4)
 
 **▶ [Watch the one-minute tour](tools/tour/tour.mp4)**
 
