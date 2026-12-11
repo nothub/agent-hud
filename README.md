@@ -5,10 +5,8 @@ what is running right now.
 
 ![Tour of agent-hud](tools/tour/tour.gif)
 
-- **Dashboard**: tokens, active time and sessions per project, plus which
-  skills, subagents, tools and models you used.
-- **Live view**: every running session as a graph of the main agent, its
-  subagents and their tool calls, with a timeline.
+- **Dashboard**: tokens, active time, skills, subagents and tools per project.
+- **Live view**: each running session as a graph of its agents and tool calls.
 
 It reads the transcripts in `~/.claude/projects`. No hooks, no settings
 changes.
@@ -24,9 +22,7 @@ systemctl --user enable --now agent-hud
 
 Open <http://127.0.0.1:7878>. Flags are in [USAGE.txt](USAGE.txt).
 
-agent-hud keeps its own copy of the usage records in
-`~/.local/share/agent-hud`, so your history survives Claude Code deleting old
-transcripts.
+History lives in `~/.local/share/agent-hud`, so it outlives old transcripts.
 
 ## Reading the numbers
 
